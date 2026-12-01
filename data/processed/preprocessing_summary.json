@@ -1,0 +1,42 @@
+{
+  "manga": {
+    "raw_manga_rows": 71357,
+    "raw_unique_manga_ids": 71357,
+    "raw_duplicate_manga_ids": 0,
+    "raw_missing_synopsis": 23306,
+    "raw_missing_genres": 649,
+    "raw_missing_authors": 7750,
+    "raw_missing_serialization": 25932,
+    "raw_missing_mean": 47274,
+    "boilerplate_mal_rewrite_count": 2523,
+    "boilerplate_source_tag_count": 25589,
+    "dropped_no_content_manga": 352,
+    "dropped_nsfw_or_explicit_manga": 29958,
+    "processed_manga_rows": 41047,
+    "processed_with_genres": 40913,
+    "processed_with_synopsis": 29224,
+    "processed_with_authors": 40601,
+    "processed_with_serialization": 29100
+  },
+  "ratings": {
+    "raw_rating_rows": 1204816,
+    "raw_unique_users": 29805,
+    "raw_unique_rated_manga": 23168,
+    "raw_missing_user_rows": 8,
+    "raw_missing_score_rows": 0,
+    "raw_duplicate_user_manga_pairs": 733,
+    "dropped_invalid_score_rows": 0,
+    "dropped_duplicate_rating_rows": 733,
+    "dropped_orphan_rating_rows": 18820,
+    "dropped_orphan_manga_ids": 355,
+    "processed_rating_rows": 1185255,
+    "processed_unique_users": 29777,
+    "processed_unique_rated_manga": 22813,
+    "interaction_sparsity": 0.998255,
+    "rating_mean": 7.1209,
+    "rating_median": 7.0,
+    "rating_std": 1.7856,
+    "positive_ratings_ge_7": 808965,
+    "positive_ratings_ge_8": 519287
+  }
+}

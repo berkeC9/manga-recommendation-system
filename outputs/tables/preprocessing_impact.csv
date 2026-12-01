@@ -1,0 +1,9 @@
+Preprocessing Step,Affected Records
+Duplicate manga IDs removed,0
+MAL Rewrite tags stripped,"2,523"
+Source attribution tags stripped,"25,589"
+Content-less manga items dropped,352
+NSFW and explicit items filtered,"29,958"
+Missing user rows removed (ratings),8
+"Duplicate (user, manga) pairs removed",733
+Ratings for excluded manga removed,"18,820"

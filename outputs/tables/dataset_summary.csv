@@ -1,0 +1,17 @@
+Property,Value
+Dataset Source,Kaggle / MyAnimeList (2023)
+Raw Manga Catalog Records,"71,357"
+Cleaned Manga Catalog Records,"41,047"
+Raw User-Manga Rating Records,"1,204,816"
+Cleaned User-Manga Rating Records,"1,185,255"
+Unique Users (Cleaned),"29,777"
+Unique Rated Manga (Cleaned),"22,813"
+User-Item Matrix Sparsity,99.83%
+Rating Scale,1 to 10 (integer)
+Mean / Median User Rating,7.12 / 7.0
+Positive Ratings (Score 7+),"808,965 (68.3%)"
+Median / Mean Ratings per User,12.0 / 39.80
+Manga with Genre Tags,"40,913 (99.7%)"
+Manga with Cleaned Synopsis,"29,224 (71.2%)"
+Mean Tokens per Non-Empty Synopsis,40.0
+Manga with Author Info,"40,601 (98.9%)"
