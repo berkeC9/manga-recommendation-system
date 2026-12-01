@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+data/archive/
+data/processed/*.csv
+data/processed/*.joblib
+data/processed/*.npz
+.DS_Store
+Thumbs.db
+Instructor_Project_Guide.pdf
+Proje konusu ve Grup.png
