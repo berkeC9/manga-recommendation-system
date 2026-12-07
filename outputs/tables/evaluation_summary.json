@@ -1,5 +1,5 @@
 {
-  "split": "80% train / 20% test per user (min 5 ratings)",
+  "split": "80/20 per active user; inner 80/20 of training for selection",
   "random_seed": 42,
   "positive_threshold": 7,
   "active_users_total": 21570,
@@ -10,78 +10,148 @@
   "catalog_size_full": 41047,
   "catalog_size_rated": 21862,
   "cosine_check_max_diff": 0.0,
+  "positive_test_events": 15334,
+  "positive_events_outside_train_pool": 52,
+  "users_with_positive_outside_train_pool": 30,
+  "model_minus_popularity_ci95": {
+    "Precision@5": [
+      -0.0028000000000000026,
+      0.01149999999999999
+    ],
+    "Recall@5": [
+      0.0005284498375084354,
+      0.022703910508205433
+    ],
+    "MAP@5": [
+      0.005933840277777779,
+      0.02276307291666666
+    ],
+    "HitRate@5": [
+      -0.018,
+      0.033
+    ]
+  },
   "results": [
     {
-      "Model": "Random Baseline",
-      "Precision@5": 0.00030000000000000003,
-      "Recall@5": 7.298430735930736e-05,
-      "MAP@5": 0.00010333333333333333,
-      "HitRate@5": 0.0015,
-      "Time (s)": 0.1
+      "Model": "Random",
+      "Pool": "Full catalog",
+      "Precision@5": 0.0005,
+      "Recall@5": 0.00045520833333333334,
+      "MAP@5": 0.00028458333333333336,
+      "HitRate@5": 0.0025,
+      "Ranking seconds": 0.02,
+      "Distinct titles": 8848,
+      "Mean distinct authors": 7.1785
     },
     {
-      "Model": "One-Hot (Genres + Type + Status)",
-      "Precision@5": 0.004700000000000001,
-      "Recall@5": 0.005467812286517098,
-      "MAP@5": 0.004215555555555556,
+      "Model": "Most popular",
+      "Pool": "Full catalog",
+      "Precision@5": 0.06240000000000046,
+      "Recall@5": 0.0660377135745384,
+      "MAP@5": 0.049632222222222196,
+      "HitRate@5": 0.2515,
+      "Ranking seconds": 0.05,
+      "Distinct titles": 21,
+      "Mean distinct authors": 6.11
+    },
+    {
+      "Model": "Binary genres and categories",
+      "Pool": "Full catalog",
+      "Precision@5": 0.004400000000000001,
+      "Recall@5": 0.004709695312874773,
+      "MAP@5": 0.004128472222222222,
       "HitRate@5": 0.0205,
-      "Time (s)": 2.4
+      "Ranking seconds": 1.66,
+      "Distinct titles": 2252,
+      "Mean distinct authors": 6.5295
     },
     {
-      "Model": "CountVectorizer (Combined)",
-      "Precision@5": 0.012100000000000001,
-      "Recall@5": 0.022424782249566733,
-      "MAP@5": 0.01578152777777778,
-      "HitRate@5": 0.055,
-      "Time (s)": 4.7
+      "Model": "Pooled counts",
+      "Pool": "Full catalog",
+      "Precision@5": 0.012899999999999976,
+      "Recall@5": 0.022786785743149178,
+      "MAP@5": 0.016201527777777777,
+      "HitRate@5": 0.0585,
+      "Ranking seconds": 3.39,
+      "Distinct titles": 1577,
+      "Mean distinct authors": 6.38
     },
     {
-      "Model": "TF-IDF (Genres Only)",
-      "Precision@5": 0.0060999999999999995,
-      "Recall@5": 0.007725442849017691,
-      "MAP@5": 0.0055225000000000005,
-      "HitRate@5": 0.028,
-      "Time (s)": 2.3
+      "Model": "Pooled TF-IDF",
+      "Pool": "Full catalog",
+      "Precision@5": 0.03740000000000019,
+      "Recall@5": 0.04418937925457343,
+      "MAP@5": 0.03349902777777786,
+      "HitRate@5": 0.162,
+      "Ranking seconds": 4.13,
+      "Distinct titles": 2272,
+      "Mean distinct authors": 5.9775
     },
     {
-      "Model": "TF-IDF (Synopsis Only)",
-      "Precision@5": 0.024500000000000004,
-      "Recall@5": 0.03464575325620664,
-      "MAP@5": 0.02322888888888889,
-      "HitRate@5": 0.11,
-      "Time (s)": 7.1
+      "Model": "Genre TF-IDF",
+      "Pool": "Full catalog",
+      "Precision@5": 0.00799999999999999,
+      "Recall@5": 0.008440612181445891,
+      "MAP@5": 0.006738888888888884,
+      "HitRate@5": 0.0365,
+      "Ranking seconds": 1.85,
+      "Distinct titles": 2334,
+      "Mean distinct authors": 6.5295
     },
     {
-      "Model": "TF-IDF + One-Hot (User Centroid)",
-      "Precision@5": 0.0379,
-      "Recall@5": 0.052878865196882216,
-      "MAP@5": 0.04057305555555556,
-      "HitRate@5": 0.1465,
-      "Time (s)": 8.4
+      "Model": "Synopsis TF-IDF",
+      "Pool": "Full catalog",
+      "Precision@5": 0.02670000000000009,
+      "Recall@5": 0.035101071145531494,
+      "MAP@5": 0.025043888888888914,
+      "HitRate@5": 0.1185,
+      "Ranking seconds": 3.9,
+      "Distinct titles": 2453,
+      "Mean distinct authors": 6.7235
     },
     {
-      "Model": "TF-IDF + One-Hot (Weighted Cos, gamma=2)",
-      "Precision@5": 0.061,
-      "Recall@5": 0.07129036724572003,
-      "MAP@5": 0.05846291666666666,
-      "HitRate@5": 0.2385,
-      "Time (s)": 46.9
+      "Model": "Combined centroid (cap 30)",
+      "Pool": "Full catalog",
+      "Precision@5": 0.039900000000000185,
+      "Recall@5": 0.05311619191058786,
+      "MAP@5": 0.04176472222222225,
+      "HitRate@5": 0.155,
+      "Ranking seconds": 4.8,
+      "Distinct titles": 1841,
+      "Mean distinct authors": 3.85
     },
     {
-      "Model": "TF-IDF + One-Hot (Weighted Cos, gamma=3)",
-      "Precision@5": 0.06670000000000001,
-      "Recall@5": 0.07759100984131798,
+      "Model": "Selected model (full catalog)",
+      "Pool": "Full catalog",
+      "Precision@5": 0.06670000000000037,
+      "Recall@5": 0.07759100984131796,
       "MAP@5": 0.06390652777777778,
       "HitRate@5": 0.2585,
-      "Time (s)": 48.1
+      "Ranking seconds": 49.54,
+      "Distinct titles": 1922,
+      "Mean distinct authors": 3.7465
     },
     {
-      "Model": "TF-IDF + One-Hot (gamma=3, Rated Only)",
-      "Precision@5": 0.07089999999999999,
-      "Recall@5": 0.08019443469221636,
-      "MAP@5": 0.06932777777777778,
+      "Model": "Selected model (rated only)",
+      "Pool": "Training-rated",
+      "Precision@5": 0.07090000000000028,
+      "Recall@5": 0.08019443469221635,
+      "MAP@5": 0.06932777777777781,
       "HitRate@5": 0.2695,
-      "Time (s)": 50.5
+      "Ranking seconds": 49.19,
+      "Distinct titles": 1801,
+      "Mean distinct authors": 3.7835
+    },
+    {
+      "Model": "Selected model without authors",
+      "Pool": "Full catalog",
+      "Precision@5": 0.03180000000000012,
+      "Recall@5": 0.04144930875236555,
+      "MAP@5": 0.03374138888888892,
+      "HitRate@5": 0.136,
+      "Ranking seconds": 47.99,
+      "Distinct titles": 1607,
+      "Mean distinct authors": 6.2575
     }
   ]
 }

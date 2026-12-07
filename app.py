@@ -15,6 +15,7 @@ if str(PROJECT_ROOT / "src") not in sys.path:
 
 from model import (
     DEFAULT_MODEL_PATH,
+    selected_config,
     ContentBasedRecommender,
     train_and_save_final_model,
 )
@@ -34,13 +35,18 @@ st.set_page_config(
 
 @st.cache_resource(show_spinner="Loading recommendation model...")
 def load_recommender():
+    """Load the persisted model when its hyperparameters match validation selection."""
     if DEFAULT_MODEL_PATH.exists():
-        return ContentBasedRecommender.load(DEFAULT_MODEL_PATH)
+        rec = ContentBasedRecommender.load(DEFAULT_MODEL_PATH)
+        config = selected_config()
+        if rec.gamma == config["gamma"] and rec.weights == config["weights"]:
+            return rec
     return train_and_save_final_model()
 
 
 @st.cache_data
 def load_evaluation_results():
+    """Read saved offline evaluation metrics and split metadata if available."""
     csv_path = TABLES_DIR / "evaluation_results.csv"
     json_path = TABLES_DIR / "evaluation_summary.json"
     eval_df = pd.read_csv(csv_path) if csv_path.exists() else None
@@ -57,6 +63,7 @@ def format_label(raw):
 
 
 def render_manga_card(row, show_reason=True):
+    """Render a recommendation card with cover image, metadata, score, and synopsis."""
     rank = int(row["rank"])
     title = str(row["title"])
     manga_id = int(row["id"])
@@ -122,6 +129,7 @@ def render_manga_card(row, show_reason=True):
 
 
 def get_user_stats(rec, user_id):
+    """Summarize the observed history shown beside the personalized list."""
     item_indices, scores = rec.user_ratings[user_id]
     pos_mask = scores >= rec.positive_threshold
     pos_indices = item_indices[pos_mask] if pos_mask.any() else item_indices
@@ -153,7 +161,11 @@ def select_sample_manga(title):
 
 
 def main():
-    rec = load_recommender()
+    try:
+        rec = load_recommender()
+    except FileNotFoundError as err:
+        st.error(str(err))
+        st.stop()
     eval_df, eval_meta = load_evaluation_results()
 
     if "user_id_input" not in st.session_state:
@@ -167,7 +179,7 @@ def main():
 
     st.title("Content-Based Manga Recommendation System")
     st.caption(
-        "MyAnimeList Dataset | TF-IDF + One-Hot Encoding | Cosine Similarity (gamma = 3)"
+        f"MyAnimeList Dataset | TF-IDF + One-Hot Encoding | Cosine Similarity (gamma = {rec.gamma:g})"
     )
 
     k1, k2, k3, k4 = st.columns(4)
@@ -176,7 +188,7 @@ def main():
     k3.metric("Features", f"{rec.item_matrix.shape[1]:,}")
     if eval_df is not None:
         best_row = eval_df[
-            eval_df["Model"] == "TF-IDF + One-Hot (Weighted Cos, gamma=3)"
+            eval_df["Model"] == "Selected model (full catalog)"
         ]
         if not best_row.empty:
             p5_val = float(best_row["Precision@5"].iloc[0])
@@ -190,8 +202,9 @@ def main():
     with st.sidebar:
         st.header("Settings")
         scope = st.radio(
-            "Candidate Pool",
-            options=["Full Catalog (41,047 manga)", "Rated Manga Only (22,813 manga)"],
+            "Candidate pool for user recommendations",
+            options=[f"Full Catalog ({len(rec.manga_df):,} manga)",
+                     f"Rated Manga Only ({rec.rated_item_mask.sum():,} manga)"],
             index=0,
             help="Full Catalog includes unrated manga as well.",
         )
@@ -206,7 +219,7 @@ def main():
                 key=f"sb_user_{uname}",
                 on_click=select_sample_user,
                 args=(uname,),
-                use_container_width=True,
+                width="stretch",
             )
 
         st.divider()
@@ -214,7 +227,7 @@ def main():
         st.markdown(
             "- **Features:** TF-IDF (synopsis, genres, authors, magazine, title) + One-Hot (media type, status)\n"
             "- **Similarity:** Cosine Similarity\n"
-            "- **User Profile:** Positive ratings (score 7+), power weight (`gamma = 3`)\n"
+            f"- **User Profile:** Positive ratings (score 7+), power weight (`gamma = {rec.gamma:g}`)\n"
             "- **Recommendations:** Top 5 unseen manga"
         )
 
@@ -239,16 +252,20 @@ def main():
             if st.button(
                 "Generate Recommendations",
                 type="primary",
-                use_container_width=True,
+                width="stretch",
                 key="btn_gen_user",
             ):
                 st.session_state["run_user_rec"] = True
 
         if st.session_state["run_user_rec"]:
             cleaned_uid = str(user_input).strip()
+            try:
+                canonical = rec.resolve_user(cleaned_uid)
+            except ValueError:
+                canonical = None
             if not cleaned_uid:
                 st.warning("Please enter a valid User ID before generating recommendations.")
-            elif cleaned_uid not in rec.user_ratings:
+            elif canonical is None:
                 st.error(
                     f"Unknown User ID: '{cleaned_uid}' was not found in the dataset. "
                     "Please check the spelling or try one of the sample users on the left."
@@ -259,6 +276,7 @@ def main():
                 if suggestions:
                     st.info("Closest usernames: " + ", ".join(f"`{s}`" for s in suggestions))
             else:
+                cleaned_uid = canonical
                 profile = get_user_stats(rec, cleaned_uid)
                 st.success(f"Top 5 recommendations for user '{cleaned_uid}':")
 
@@ -272,6 +290,11 @@ def main():
                     cleaned_uid, top_k=5, rated_pool_only=rated_pool_only
                 )
 
+                # A compact list allows readers to compare all five titles before opening details.
+                overview = recs_df[["rank", "title", "media_type"]].rename(
+                    columns={"rank": "Rank", "title": "Recommended title", "media_type": "Format"}
+                )
+                st.table(overview.set_index("Rank"))
                 for _, row in recs_df.iterrows():
                     render_manga_card(row, show_reason=True)
 
@@ -287,7 +310,7 @@ def main():
                             "user_score": "User Score",
                         }
                     )
-                    st.dataframe(hist_df, use_container_width=True, hide_index=True)
+                    st.dataframe(hist_df, width="stretch", hide_index=True)
 
     with tab_item:
         st.subheader("Find 5 Similar Manga")
@@ -300,7 +323,7 @@ def main():
                 key=f"chip_manga_{mtitle}",
                 on_click=select_sample_manga,
                 args=(mtitle,),
-                use_container_width=True,
+                width="stretch",
             )
 
         m_in, m_btn = st.columns([3.5, 1.8], vertical_alignment="bottom")
@@ -314,7 +337,7 @@ def main():
             if st.button(
                 "Find Similar Manga",
                 type="primary",
-                use_container_width=True,
+                width="stretch",
                 key="btn_gen_item",
             ):
                 st.session_state["run_item_rec"] = True
@@ -331,8 +354,18 @@ def main():
                         f"Manga '{cleaned_q}' was not found in the catalog. "
                         "Please check the title or enter a valid MAL ID."
                     )
-                    all_titles = rec.manga_df["title"].dropna().astype(str).tolist()
-                    matches = difflib.get_close_matches(cleaned_q, all_titles, n=5, cutoff=0.55)
+                    # Suggest closest canonical or English titles (case-insensitive) on lookup failure
+                    title_map = {}
+                    for col in ("title", "title_en"):
+                        if col in rec.manga_df.columns:
+                            for t in rec.manga_df[col].dropna().astype(str):
+                                t_clean = t.strip()
+                                if t_clean:
+                                    title_map.setdefault(t_clean.casefold(), t_clean)
+                    raw_matches = difflib.get_close_matches(
+                        cleaned_q.casefold(), list(title_map.keys()), n=5, cutoff=0.55
+                    )
+                    matches = [title_map[m] for m in raw_matches]
                     if matches:
                         st.info("Closest titles: " + ", ".join(f"`{m}`" for m in matches))
                 else:
@@ -355,16 +388,16 @@ def main():
                     f"Test: {eval_meta['test_ratings']:,} | "
                     f"Evaluated users: {eval_meta['evaluated_users']:,}"
                 )
-            st.dataframe(eval_df, use_container_width=True, hide_index=True)
+            st.dataframe(eval_df, width="stretch", hide_index=True)
         else:
             st.info("Run `python src/evaluate.py` first to generate evaluation results.")
 
         fig_perf = FIGURES_DIR / "fig3_performance_comparison.png"
         fig_arch = FIGURES_DIR / "fig4_system_architecture.png"
         if fig_perf.exists():
-            st.image(str(fig_perf), caption="Model Performance Comparison", use_container_width=True)
+            st.image(str(fig_perf), caption="Model Performance Comparison", width="stretch")
         if fig_arch.exists():
-            st.image(str(fig_arch), caption="System Architecture", use_container_width=True)
+            st.image(str(fig_arch), caption="System Architecture", width="stretch")
 
 
 if __name__ == "__main__":

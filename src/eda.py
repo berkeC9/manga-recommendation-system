@@ -19,6 +19,7 @@ SUMMARY_PATH = PROCESSED_DIR / "preprocessing_summary.json"
 
 
 def escape_latex(text):
+    """Escape LaTeX special characters before writing table cells."""
     replacements = {
         "\\": r"\textbackslash{}",
         "&": r"\&",
@@ -31,10 +32,7 @@ def escape_latex(text):
         "~": r"\textasciitilde{}",
         "^": r"\textasciicircum{}",
     }
-    out = str(text)
-    for old, new in replacements.items():
-        out = out.replace(old, new)
-    return out
+    return "".join(replacements.get(char, char) for char in str(text))
 
 
 def dataframe_to_ieee_latex(df, caption, label, col_spec):
@@ -58,6 +56,7 @@ def dataframe_to_ieee_latex(df, caption, label, col_spec):
 
 
 def build_dataset_summary_table(manga_df, ratings_df, summary):
+    """Assemble before/after catalog, rating, sparsity, and content-coverage metrics."""
     m = summary["manga"]
     r = summary["ratings"]
     user_counts = ratings_df.groupby("user").size()
@@ -69,14 +68,15 @@ def build_dataset_summary_table(manga_df, ratings_df, summary):
     non_empty_syn = avg_syn_words[avg_syn_words > 0]
 
     rows = [
-        ("Dataset Source", "Kaggle / MyAnimeList (2023)"),
+        ("Dataset Source", "MyAnimeList via Kaggle (v4, July 2023)"),
         ("Raw Manga Catalog Records", f"{m['raw_manga_rows']:,}"),
         ("Cleaned Manga Catalog Records", f"{m['processed_manga_rows']:,}"),
         ("Raw User-Manga Rating Records", f"{r['raw_rating_rows']:,}"),
         ("Cleaned User-Manga Rating Records", f"{r['processed_rating_rows']:,}"),
         ("Unique Users (Cleaned)", f"{r['processed_unique_users']:,}"),
         ("Unique Rated Manga (Cleaned)", f"{r['processed_unique_rated_manga']:,}"),
-        ("User-Item Matrix Sparsity", f"{r['interaction_sparsity'] * 100:.2f}%"),
+        ("Sparsity over rated titles", f"{r['interaction_sparsity'] * 100:.2f}%"),
+        ("Sparsity over full catalog", f"{100 * (1 - len(ratings_df) / (len(manga_df) * len(user_counts))):.2f}%"),
         ("Rating Scale", "1 to 10 (integer)"),
         ("Mean / Median User Rating", f"{r['rating_mean']:.2f} / {r['rating_median']:.1f}"),
         ("Positive Ratings (Score 7+)", f"{r['positive_ratings_ge_7']:,} ({r['positive_ratings_ge_7'] / r['processed_rating_rows'] * 100:.1f}%)"),
@@ -90,6 +90,7 @@ def build_dataset_summary_table(manga_df, ratings_df, summary):
 
 
 def build_preprocessing_impact_table(summary):
+    """Summarize record counts removed or cleaned at each preprocessing stage."""
     m = summary["manga"]
     r = summary["ratings"]
     rows = [
@@ -106,6 +107,7 @@ def build_preprocessing_impact_table(summary):
 
 
 def build_sample_records_table(manga_df):
+    """Select the top five most-scored titles to illustrate cleaned catalog fields."""
     top = (
         manga_df.dropna(subset=["mean"])
         .sort_values(by="num_scoring_users", ascending=False)

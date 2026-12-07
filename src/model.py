@@ -1,5 +1,8 @@
 """Content-based manga recommendation model using TF-IDF, One-Hot, and Cosine Similarity."""
 
+import json
+import os
+import tempfile
 import re
 import unicodedata
 from pathlib import Path
@@ -18,6 +21,8 @@ RATINGS_PATH = PROCESSED_DIR / "ratings_processed.csv"
 DEFAULT_MODEL_PATH = PROCESSED_DIR / "recommender_model.joblib"
 
 TITLE_CLEAN_RE = re.compile(r"[^a-z0-9\s]+")
+
+SELECTION_PATH = PROJECT_ROOT / "outputs" / "tables" / "model_selection.json"
 
 DEFAULT_WEIGHTS = {
     "synopsis": 1.0,
@@ -71,6 +76,7 @@ class ContentBasedRecommender:
         self.id_to_idx = {}
         self.title_lower_to_idx = {}
         self.user_ratings = {}
+        self.user_lookup = {}
         self.rated_item_mask = None
         self.vectorizers = {}
 
@@ -91,9 +97,10 @@ class ContentBasedRecommender:
             combined = hstack([x_gen, x_cat]).tocsr()
             return normalize(combined, norm="l2").astype(np.float32)
 
-        if self.mode == "count_combined":
+        if self.mode in {"count_combined", "tfidf_pooled"}:
             corpus = gen + " " + auth + " " + ser + " " + title_clean + " " + syn
-            cv = CountVectorizer(max_features=35000, min_df=2, dtype=np.float32)
+            encoder = CountVectorizer if self.mode == "count_combined" else TfidfVectorizer
+            cv = encoder(max_features=35000, min_df=2, dtype=np.float32)
             x_cv = cv.fit_transform(corpus)
             self.vectorizers = {"count": cv}
             return normalize(x_cv, norm="l2").astype(np.float32)
@@ -164,11 +171,7 @@ class ContentBasedRecommender:
         self.id_to_idx = {
             int(mid): idx for idx, mid in enumerate(self.manga_df["id"].values)
         }
-        self.title_lower_to_idx = {}
-        for idx, title in enumerate(self.manga_df["title"].fillna("").astype(str)):
-            key = title.strip().lower()
-            if key and key not in self.title_lower_to_idx:
-                self.title_lower_to_idx[key] = idx
+        self._index_titles()
 
         self.item_matrix = self._build_item_matrix(self.manga_df)
         self.item_matrix_t = self.item_matrix.T.tocsr()
@@ -177,6 +180,43 @@ class ContentBasedRecommender:
             self.set_ratings(ratings_df)
 
         return self
+
+    def _index_titles(self):
+        """Prefer canonical names, then full English names, then short English aliases."""
+        self.tie_keys = pd.util.hash_array(self.manga_df["id"].to_numpy(dtype="int64"))
+        self.title_lower_to_idx = {}
+        ordered = self.manga_df.sort_values("id")
+        for column in ("title", "title_en"):
+            if column in ordered:
+                for idx, title in ordered[column].dropna().items():
+                    key = str(title).strip().casefold()
+                    if key:
+                        self.title_lower_to_idx.setdefault(key, idx)
+        # Several adaptations can share a subtitle prefix. Prefer the primary
+        # manga, then the smallest catalog ID for a reproducible lookup.
+        if "title_en" in ordered:
+            aliases = ordered.dropna(subset=["title_en"])
+            aliases = aliases.assign(other_format=aliases.media_type.ne("manga"))
+            for idx, title in aliases.sort_values(["other_format", "id"]).title_en.items():
+                short, separator, _ = title.partition(":")
+                if separator and short.strip():
+                    self.title_lower_to_idx.setdefault(short.strip().casefold(), idx)
+
+    def _index_users(self):
+        self.user_lookup = {}
+        for name in self.user_ratings:
+            folded = name.casefold()
+            self.user_lookup[folded] = None if folded in self.user_lookup else name
+
+    def resolve_user(self, user_id):
+        """Keep exact IDs distinct and accept unambiguous case variants."""
+        key = str(user_id).strip()
+        if key in self.user_ratings:
+            return key
+        match = self.user_lookup.get(key.casefold())
+        if match is None:
+            raise ValueError(f"Unknown or ambiguous user ID: '{user_id}'")
+        return match
 
     def set_ratings(self, ratings_df):
         mapped_idx = ratings_df["manga_id"].map(self.id_to_idx)
@@ -196,6 +236,7 @@ class ContentBasedRecommender:
                 grp["score"].values.astype(np.float32),
             )
 
+        self._index_users()
         rated_mask = np.zeros(len(self.manga_df), dtype=bool)
         rated_mask[clean["item_idx"].unique()] = True
         self.rated_item_mask = rated_mask
@@ -214,7 +255,8 @@ class ContentBasedRecommender:
             p_scores = scores[fallback_mask]
             weights = np.ones_like(p_scores, dtype=np.float32)
 
-        if self.aggregation == "power_sim" and len(p_idx) > self.max_profile_items:
+        # Match profile length across scoring rules to isolate the exponent.
+        if len(p_idx) > self.max_profile_items:
             order = np.argsort(p_scores)[::-1][: self.max_profile_items]
             p_idx = p_idx[order]
             weights = weights[order]
@@ -260,23 +302,31 @@ class ContentBasedRecommender:
 
         return cand_scores, explanation_data
 
+    def _top_indices(self, scores, top_k):
+        """Resolve score ties by a stable item key, independently of catalog row order."""
+        available = np.flatnonzero(np.isfinite(scores))
+        k = min(top_k, len(available))
+        if k <= 0:
+            return available[:0]
+        cutoff = np.partition(scores[available], -k)[-k]
+        higher = available[scores[available] > cutoff]
+        tied = available[scores[available] == cutoff]
+        ties_needed = k - len(higher)
+        chosen = np.concatenate([higher, tied[np.argsort(self.tie_keys[tied])[:ties_needed]]])
+        return chosen[np.lexsort((self.tie_keys[chosen], -scores[chosen]))]
+
     def recommend_indices_for_user(self, user_id, top_k=5, rated_pool_only=False):
-        key = str(user_id).strip()
-        if key not in self.user_ratings:
-            raise ValueError(f"Unknown user ID: '{user_id}'")
+        key = self.resolve_user(user_id)
         item_indices, scores = self.user_ratings[key]
         cand_scores, _ = self.score_candidates_for_user(
             item_indices, scores, rated_pool_only=rated_pool_only
         )
-        top_idx = np.argpartition(cand_scores, -top_k)[-top_k:]
-        top_idx = top_idx[np.argsort(cand_scores[top_idx])[::-1]]
+        top_idx = self._top_indices(cand_scores, top_k)
         return top_idx, cand_scores[top_idx]
 
     def recommend_for_user(self, user_id, top_k=5, rated_pool_only=False):
         """Return the top-k unseen manga recommendations for a given user ID."""
-        key = str(user_id).strip()
-        if key not in self.user_ratings:
-            raise ValueError(f"Unknown user ID: '{user_id}'")
+        key = self.resolve_user(user_id)
 
         item_indices, scores = self.user_ratings[key]
         cand_scores, expl_data = self.score_candidates_for_user(
@@ -285,8 +335,7 @@ class ContentBasedRecommender:
             rated_pool_only=rated_pool_only,
             return_explanations=True,
         )
-        top_idx = np.argpartition(cand_scores, -top_k)[-top_k:]
-        top_idx = top_idx[np.argsort(cand_scores[top_idx])[::-1]]
+        top_idx = self._top_indices(cand_scores, top_k)
 
         p_idx, _ = self._select_positive_history(item_indices, scores)
         if expl_data is not None:
@@ -338,7 +387,7 @@ class ContentBasedRecommender:
             if q_str.isdigit():
                 q_idx = self.id_to_idx.get(int(q_str))
             if q_idx is None:
-                q_idx = self.title_lower_to_idx.get(q_str.lower())
+                q_idx = self.title_lower_to_idx.get(q_str.casefold())
 
         if q_idx is None:
             raise ValueError(f"Manga not found in catalog: '{query}'")
@@ -347,8 +396,7 @@ class ContentBasedRecommender:
             self.item_matrix.dot(self.item_matrix[q_idx].T).toarray()
         ).ravel()
         sims[q_idx] = -np.inf
-        top_idx = np.argpartition(sims, -top_k)[-top_k:]
-        top_idx = top_idx[np.argsort(sims[top_idx])[::-1]]
+        top_idx = self._top_indices(sims, top_k)
 
         query_row = self.manga_df.iloc[q_idx]
         result = self.manga_df.iloc[top_idx][
@@ -370,9 +418,7 @@ class ContentBasedRecommender:
         return query_row, result.reset_index(drop=True)
 
     def get_user_history(self, user_id, top_n=10):
-        key = str(user_id).strip()
-        if key not in self.user_ratings:
-            raise ValueError(f"Unknown user ID: '{user_id}'")
+        key = self.resolve_user(user_id)
         item_indices, scores = self.user_ratings[key]
         order = np.argsort(scores)[::-1][:top_n]
         sel_idx = item_indices[order]
@@ -384,12 +430,28 @@ class ContentBasedRecommender:
 
     def save(self, path=DEFAULT_MODEL_PATH):
         path.parent.mkdir(parents=True, exist_ok=True)
-        joblib.dump(self, path, compress=3)
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+            temp_path = Path(tmp.name)
+        try:
+            joblib.dump(self, temp_path, compress=3)
+            os.replace(temp_path, path)
+        finally:
+            temp_path.unlink(missing_ok=True)
         return path
 
     @classmethod
     def load(cls, path=DEFAULT_MODEL_PATH):
-        return joblib.load(path)
+        model = joblib.load(path)
+        # Rebuild lookup indexes for models saved before English aliases were added.
+        model._index_titles()
+        model._index_users()
+        return model
+
+
+def selected_config():
+    if SELECTION_PATH.exists():
+        return json.loads(SELECTION_PATH.read_text(encoding="utf-8"))["selected"]
+    return {"gamma": 3.0, "weights": DEFAULT_WEIGHTS.copy()}
 
 
 def train_and_save_final_model(
@@ -398,12 +460,21 @@ def train_and_save_final_model(
     output_path=DEFAULT_MODEL_PATH,
 ):
     """Fit the final TF-IDF + One-Hot model on cleaned data and save it to disk."""
+    if manga_path == MANGA_PATH and ratings_path == RATINGS_PATH:
+        if not manga_path.exists() or not ratings_path.exists():
+            if __package__:
+                from .preprocessing import run_preprocessing
+            else:
+                from preprocessing import run_preprocessing
+            run_preprocessing()
     manga_df = pd.read_csv(manga_path, low_memory=False)
     ratings_df = pd.read_csv(ratings_path, low_memory=False)
+    config = selected_config()
     model = ContentBasedRecommender(
         mode="tfidf_combined",
         aggregation="power_sim",
-        gamma=3.0,
+        gamma=config["gamma"],
+        weights=config["weights"],
         positive_threshold=7,
         max_profile_items=30,
     )
@@ -417,7 +488,9 @@ def train_and_save_final_model(
 
 
 if __name__ == "__main__":
-    rec = train_and_save_final_model()
+    # Pickle the importable class even when launched as a standalone script.
+    from model import train_and_save_final_model as train_model
+    rec = train_model()
     sample_user = "wrath"
     print(f"\nTop 5 recommendations for '{sample_user}':")
     recs = rec.recommend_for_user(sample_user, top_k=5)

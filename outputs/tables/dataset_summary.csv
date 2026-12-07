@@ -1,12 +1,13 @@
 Property,Value
-Dataset Source,Kaggle / MyAnimeList (2023)
+Dataset Source,"MyAnimeList via Kaggle (v4, July 2023)"
 Raw Manga Catalog Records,"71,357"
 Cleaned Manga Catalog Records,"41,047"
 Raw User-Manga Rating Records,"1,204,816"
 Cleaned User-Manga Rating Records,"1,185,255"
 Unique Users (Cleaned),"29,777"
 Unique Rated Manga (Cleaned),"22,813"
-User-Item Matrix Sparsity,99.83%
+Sparsity over rated titles,99.83%
+Sparsity over full catalog,99.90%
 Rating Scale,1 to 10 (integer)
 Mean / Median User Rating,7.12 / 7.0
 Positive Ratings (Score 7+),"808,965 (68.3%)"

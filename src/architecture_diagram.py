@@ -10,6 +10,7 @@ FIGURES_DIR = PROJECT_ROOT / "outputs" / "figures"
 
 
 def draw_box(ax, x, y, w, h, title, body, facecolor, edgecolor, title_color="#ffffff"):
+    """Render a rounded stage box with a colored header banner and body text."""
     outer = FancyBboxPatch(
         (x, y),
         w,
@@ -92,6 +93,7 @@ def draw_label(ax, x, y, text):
 
 
 def generate_architecture_diagram():
+    """Draw the six-stage pipeline architecture and save it as a high-DPI PNG."""
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
 
     fig, ax = plt.subplots(figsize=(12.2, 6.4), dpi=300)
@@ -153,7 +155,7 @@ def generate_architecture_diagram():
         2.00,
         "3. Feature Vectorization",
         "Combined Sparse Vectors\n\n"
-        "TF-IDF (1-2 gram, sublinear):\n"
+        "Field-specific TF-IDF (1-2 grams):\n"
         "Synopsis, Genres, Authors,\n"
         "Serialization, Cleaned Title\n\n"
         "One-Hot Encoding:\n"
@@ -174,7 +176,7 @@ def generate_architecture_diagram():
         "cos(v_i, v_j) = v_i \u00b7 v_j\n\n"
         "User Preferences:\n"
         "Positive ratings (score \u2265 7)\n"
-        "Power-weighted cosine (\u03b3 = 3)\n"
+        "Validation-selected exponent\n"
         "Exclude already rated manga\n\n"
         "Rank & Return Top 5 Manga",
         facecolor="#2f855a",
@@ -194,8 +196,8 @@ def generate_architecture_diagram():
         "5. Train/Test Evaluation (80/20 Split)",
         "Active Users (\u2265 5 ratings): 21,570 users split per user\n"
         "80% Training (933,995 ratings) \u2192 Build user preferences\n"
-        "20% Testing (233,234 ratings) \u2192 Independent validation (score \u2265 7)\n\n"
-        "Compared Methods: Random, One-Hot, CountVectorizer, TF-IDF\n"
+        "20% Testing (233,234 ratings) \u2192 Final test (score \u2265 7)\n\n"
+        "Training-only validation; compare popularity and content models\n"
         "Evaluation Metrics: Precision@5, Recall@5, MAP@5",
         facecolor="#b7791f",
         edgecolor="#744210",

@@ -1,0 +1,239 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,booktabs,graphicx,cite,balance}
+\usepackage[hyphens]{url}
+\usepackage[hidelinks]{hyperref}
+\urlstyle{same}
+\input{results}
+\title{Content-Based Manga Recommendation Using Multi-Field TF-IDF Vectorization and Weighted Cosine Similarity}
+\author{
+\IEEEauthorblockN{Muhammed Fatih Erayman}
+\IEEEauthorblockA{Department of Computer Engineering\\Ankara Science University\\Ankara, Türkiye\\s220201034@ankarabilim.edu.tr}
+\and
+\IEEEauthorblockN{Berke Cinkol}
+\IEEEauthorblockA{Department of Computer Engineering\\Ankara Science University\\Ankara, Türkiye\\s220201009@ankarabilim.edu.tr}
+\and
+\IEEEauthorblockN{Mustafa Gökay Tanır}
+\IEEEauthorblockA{Department of Software Engineering\\Ankara Science University\\Ankara, Türkiye\\s220204018@ankarabilim.edu.tr}}
+\begin{document}
+\maketitle
+\begin{abstract}
+We examine how well manga metadata can recover a reader's held-out positive ratings in a five-item list. The cleaned MyAnimeList snapshot contains 41,047 titles and 1,185,255 ratings from 29,777 users. Descriptions, genres, authors, magazines and titles form separate TF-IDF blocks, alongside one-hot features for format and publication status. A validation split inside the training partition selects field weights and a cosine similarity exponent. On 2,000 eligible test users the selected model obtains Precision@5 of \FullPrecision{}, Recall@5 of \FullRecall{}, MAP@5 of \FullMap{} and HitRate@5 of \FullHit{}. A baseline using positive training votes reaches MAP@5 of \PopMap{}. Paired user-level intervals support an improvement in MAP, while the difference in precision is less certain. The deployed interface provides personalized lists, item search and explanations based on the reader's history.
+\end{abstract}
+\begin{IEEEkeywords}
+content-based recommendation, information retrieval, manga, TF-IDF, ranking evaluation
+\end{IEEEkeywords}
+
+\section{Introduction}
+A reader who enjoyed \emph{Monster} might look for another mystery, another work by Naoki Urasawa, or a specific companion volume. Those intentions can lead to different recommendations. A shared author or title phrase is useful evidence, although it can also concentrate a list on a single franchise. We investigate the use of such evidence to rank five works and show the reader which previous titles contributed to each suggestion.
+
+Content-based systems compare representations of items with observed preferences \cite{lops,pazzani}. This is attractive for manga catalogs because works can have metadata before they accumulate enough ratings for collaborative filtering. A broad genre such as \emph{Action} describes thousands of candidates. A creator, magazine or title phrase may distinguish close neighbors within that set. Keeping these fields separate lets us test their influence.
+
+We study two tasks. Returning readers receive five works outside their recorded histories. Visitors without a stored history can search by title or ID. Only personalized retrieval has held-out preferences for evaluation.
+
+We test personalization against popularity, compare aggregation rules under a common history cap, and vary the candidate pool. Strong simple baselines are important in recommender evaluation \cite{dacrema}. Popularity is a particularly relevant alternative here because many readers rate a small set of widely known titles.
+
+\section{Dataset Description}
+\subsection{Source and observation units}
+We use version 4 of \emph{Manga 2024 details with Review}, published by ddmasterdon on Kaggle on July 26, 2023 \cite{dataset}. The current dataset title differs in year from the snapshot date. A catalog row represents a work with a numeric MyAnimeList (MAL) ID. Different editions can have identical display titles. An interaction consists of a username, manga ID, displayed title and integer score. The interaction log contains no event timestamp. We join on MAL ID rather than attempting to identify editions from text.
+
+The source includes a raw catalog (71,357 rows and 36 columns), a rating log (1,204,816 rows and four columns), and a publisher-cleaned catalog. Joining the two catalog files by ID shows that 47,274 missing community means were set to zero in the publisher-cleaned version. Its author strings also mix staff identifiers, names and roles. We parse the raw catalog and retain missing community means. The mean is available for display. Neither community scores nor the catalog's pre-existing recommendation lists enter the item vectors.
+
+\begin{table}[t]\centering
+\caption{Cleaned catalog and interaction profile}\label{tab:data}
+\begin{tabular}{@{}lr@{}}\toprule
+Measure & Value\\\midrule
+Catalog entries / rated titles & 41,047 / 22,813\\
+Ratings / unique readers & 1,185,255 / 29,777\\
+Titles without any recorded rating & 18,234\\
+Positive ratings (score at least 7) & 808,965 (68.3\%)\\
+Ratings per reader, median / mean & 12 / 39.80\\
+Titles with genres / authors & 40,913 / 40,601\\
+Titles with a cleaned synopsis & 29,224 (71.2\%)\\
+Sparsity, rated titles / full catalog & 99.83\% / 99.90\%\\
+\bottomrule\end{tabular}\end{table}
+
+\subsection{Missing values, duplicates and observed coverage}
+Catalog IDs are unique. Eight ratings lack usernames, 733 duplicate a reader--item observation, and 327 distinct rated IDs have no raw catalog row. We deduplicate before splitting so that an observation cannot enter both partitions.
+
+The raw catalog has 23,306 missing synopses, 649 missing genre fields, 7,750 missing or empty author lists and 25,932 empty magazine lists. Source attributions occur in 25,589 synopses and MAL rewrite credits in 2,523. Counting individual matches across these records gives 25,606 source tags and 2,523 rewrite credits. Removing them avoids rewarding a pair of descriptions for citing the same publisher.
+
+The raw catalog includes 30,289 entries flagged \texttt{gray}. The union with all entries tagged \emph{Hentai} contains 30,305 titles because 16 tagged entries have a white flag. Among distinct raw catalog titles matched to a rating, 22,831 of 22,841 have a white flag. We use these fields to define the scope of the catalog. The labels alone do not establish suitability for a particular reader.
+
+\begin{figure*}[t]\centering
+\includegraphics[width=.90\textwidth]{figures/fig1_rating_and_user_distribution.png}
+\caption{Distribution of scores and rating activity after cleaning. The positivity cutoff is seven. A small number of readers supply much longer histories than the median reader.}\label{fig:rating}\end{figure*}
+Table~\ref{tab:data} distinguishes interaction sparsity from missing content. A title with no interaction can still be ranked by similarity. A title without a synopsis can still have creators, tags and a format. There are 11,823 such titles in the cleaned catalog. Restricting analysis to complete descriptions would remove 28.8\% of the catalog and change the retrieval task.
+
+Figure~\ref{fig:rating} shows a mean rating of 7.12 and a median of 7. Defining a positive observation as seven or above retains 68.3\% of the ratings. The distinction between a missing rating and a low rating matters because observing a preference requires a reader to encounter a work and choose to rate it. The mean user contributes 39.80 ratings, compared with a median of 12. We report macro-averaged evaluation metrics to give each test reader equal weight.
+
+\begin{figure*}[t]\centering
+\includegraphics[width=.90\textwidth]{figures/fig2_content_feature_distribution.png}
+\caption{Genre and demographic tags and media formats. A title may carry several tags and one format in this snapshot.}\label{fig:content}\end{figure*}
+Figure~\ref{fig:content} shows that Romance appears on 14,609 works, followed by Comedy (11,559), Fantasy (9,352), Action (8,216) and Shoujo (7,933). Manga accounts for 28,578 entries, followed by light novels, one-shots and manhwa. Returning a light novel based on a favorite manga may be helpful to a reader seeking related editions. It may be less helpful to someone looking for an unfamiliar series.
+
+\section{Methodology}
+\subsection{Data preprocessing}
+We parse list-valued genre, author and magazine fields from their stored Python-literal representation. For each field we keep readable names and normalized tokens. Joining the words of a multiword tag preserves it as one term. Prefixes distinguish an author name from a magazine name when fields are pooled for a baseline.
+
+For synopses we decode HTML entities, remove attribution tags and URLs, apply Unicode normalization, fold to ASCII and lowercase. We discard punctuation, number-like tokens, single-character tokens and English stopwords. NLTK's WordNet lemmatizer uses its default noun interpretation, with a cache for recurring tokens \cite{nltk,wordnet}. Unicode folding preserves the base letters of names such as Düsseldorf, although ASCII conversion and English stopwords can lose information in multilingual descriptions. The GUI uses a separate readable synopsis.
+
+\begin{table}[t]\centering
+\caption{Record-level exclusions in processing order}\label{tab:clean}
+\begin{tabular}{@{}lr@{}}\toprule
+Operation & Excluded rows\\\midrule
+Catalog rows missing genres, synopsis and authors & 352\\
+Subsequent flag or explicit-tag filter & 29,958\\
+Ratings missing a username & 8\\
+Repeated reader--title ratings & 733\\
+Ratings outside the retained catalog & 18,820\\
+\bottomrule\end{tabular}\end{table}
+Table~\ref{tab:clean} reconciles the raw and retained totals. Filtering empty content before applying the flag rule explains the difference between 30,305 entries in the raw union and 29,958 rows removed at that step. For ratings the arithmetic is $1{,}204{,}816-8-733-18{,}820=1{,}185{,}255$. The final exclusion combines missing catalog IDs with records dropped during catalog cleaning. The pipeline retains 99.97\% of deduplicated, nonmissing ratings already matched to the raw catalog.
+
+\subsection{Feature vectorization}
+We fit a separate vocabulary for each of five text blocks and a one-hot encoder for two categorical fields. For a term occurring $f>0$ times in a document, synopses and genres use sublinear term frequency $1+\log f$. Author, magazine and title blocks use ordinary term frequency. Smoothed IDF is $\log((1+N)/(1+d_t))+1$, where $d_t$ is the number of catalog documents containing the term and $N$ is the number of documents \cite{ir,sklearn}. The text blocks are individually normalized before weighting.
+
+\begin{table}[t]\centering
+\caption{Combined representation and candidate domain weights. DF denotes document frequency.}\label{tab:weights}
+\begin{tabular}{@{}llr@{}}\toprule
+Block & Analyzer and vocabulary limits & Weight\\\midrule
+Synopsis & 1--2 grams, min DF 3, cap 25k & 1.0\\
+Genres & Tag tokens, min DF 2 & 1.1\\
+Authors & Creator tokens, min DF 2 & 1.5\\
+Magazine & Venue tokens, min DF 2 & 0.8\\
+Title & 1--2 grams, min DF 2, cap 20k & 0.9\\
+Format, status & 7 + 4 one-hot columns & 0.2\\
+\bottomrule\end{tabular}\end{table}
+
+Table~\ref{tab:weights} shows the domain-weight configuration. The hypothesis behind the author weight is that readers follow creators across works. The low categorical weight prevents common values such as finished publication status from dominating the similarity. Both are design hypotheses, and we compare the complete weight scheme with unit weight on every block. The synopsis vocabulary also drops terms occurring in more than 80\% of documents.
+
+Let $x_{ib}$ be the vector for block $b$ of item $i$. With block weights $w_b$, the item representation is
+\begin{equation}
+v_i=\frac{[w_1x_{i1}\,\Vert\,\cdots\,\Vert\,w_6x_{i6}]}
+{\|[w_1x_{i1}\,\Vert\,\cdots\,\Vert\,w_6x_{i6}]\|_2}.
+\end{equation}
+An empty synopsis contributes a zero block. Because normalization occurs after concatenation, a 1.5 weight does not imply a fixed 50\% gain in the final recommendation score. The other nonempty fields determine the denominator.
+
+The matrix contains 41,047 rows, 56,107 columns and 1,626,036 nonzero values, giving a density of 0.00070604 (0.07060\%). Unit rows yield cosine similarity by dot product. On the first 50 rows this calculation agrees with scikit-learn's cosine similarity to floating-point precision. A dense all-pairs matrix would require about 6.74 GB in single precision. We retain the sparse item matrix and its transpose and compute the required products when scoring a reader.
+
+
+\subsection{Preference profiles and top-five retrieval}
+For a reader $u$ we take observed items with scores $r_{ui}\geq7$ and assign preference weights $a_{ui}=r_{ui}-6$. A ten therefore receives four times the weight of a seven. We keep up to 30 of the highest-rated items to form $H_u$. Both the centroid and the power-weighted method use this cap. A reader with no score above six still receives suggestions in the application: items rated at or above that reader's average receive unit weights. These readers are outside the positive-only evaluation cohort.
+
+For candidate $c$ the model computes
+\begin{equation}
+s(u,c)=\frac{\sum_{i\in H_u}a_{ui}\,\max(0,v_i^\top v_c)^{\gamma}}
+{\sum_{i\in H_u}a_{ui}}.
+\end{equation}
+A larger exponent discounts weak similarities more sharply than strong ones. Under the centroid rule we sum the same profile vectors with the same rating weights and normalize the resulting vector before scoring candidates. For a fixed nonzero profile, the linear pairwise aggregation at $\gamma=1$ and the centroid rule differ by a positive scale and have the same ranking in exact arithmetic.
+
+Every item previously scored by the reader is excluded, including items outside the 30-entry profile or below the positive threshold. We return the five highest remaining finite scores. A stable hash of numeric item ID resolves equal scores independently of catalog row order. In item-search mode we exclude the query ID and rank by ordinary cosine similarity. For a user recommendation the application displays up to two history titles with the highest raw similarity to the candidate. The raw cosine and aggregated personalized score measure different quantities and are labeled separately.
+
+\subsection{Splitting, model selection and metrics}
+We make the outer 80/20 split within each reader with at least five retained ratings. A seeded generator (42) shuffles their observations, with the test count rounded per user. The 21,570 active users contribute 933,995 training ratings and 233,234 test ratings. Catalog metadata are treated as available at retrieval time and can be used to fit the unsupervised vocabularies on all titles. The user profile, popularity counts and rated-item mask are built only from the relevant training partition.
+
+To select field weights and $\gamma$, a second split within outer training (seed 43) places \InnerTrain{} observations in inner training and \InnerValid{} in validation. We use the same positive definition, draw \ValidUsers{} eligible validation users with seed 43 and compare all combinations of uniform or domain weights and exponents 1, 2 and 3. The highest validation MAP@5 selects the configuration. The threshold and cap are fixed. We rebuild histories using the full outer training partition before test evaluation. The GUI model for reading suggestions can subsequently use all available ratings.
+
+For outer testing, 20,934 readers have at least one positive observation in both the training and test subsets. The experiment samples 2,000 of them without replacement (seed 42) and evaluates every method on those same readers. This eligibility rule ensures a measurable target and excludes readers who only give low scores. A separate candidate-pool experiment restricts retrieval to the 21,862 items rated by at least one reader in outer training, while retaining the entire set of held-out positives as its relevance target.
+
+For user $u$, let $R_u$ be the set of positive held-out titles and let $h_k$ indicate a hit at rank $k$. We use $K=5$ because each visible list has five positions. The metrics required by the project are implemented as
+\begin{align}
+P@5(u)&=\tfrac15\sum_{k=1}^5h_k, &
+R@5(u)&=\frac{\sum_{k=1}^5 h_k}{|R_u|},\\
+AP@5(u)&=\frac{\sum_{k=1}^5P@k(u)\,h_k}{\min(5,|R_u|)}.
+\end{align}
+We average each measure over users. MAP@5 is the mean of AP@5, and HitRate@5 is the fraction of lists with at least one hit. Moving a single correct recommendation from fifth to first improves AP without changing precision, recall or hit rate. For a reader with 50 positive test items, even a perfect five-item list has recall of 0.10.
+
+\section{System Design}
+\begin{figure*}[t]\centering
+\includegraphics[width=.92\textwidth]{figures/fig4_system_architecture.png}
+\caption{Data flow from raw catalog and interaction files through training, evaluation and serving. The deployed model uses full cleaned histories. The offline experiment partitions ratings before building its profiles.}\label{fig:arch}\end{figure*}
+Figure~\ref{fig:arch} shows preprocessing, exploratory analysis, recommendation, evaluation and visualization. The notebook uses the same implementations and can generate missing analysis tables and figures. The paper preparation script reads the benchmark and selection outputs, refreshes the tables and collects the figures for the Overleaf package.
+
+At startup the Streamlit application~\cite{streamlit} loads the saved model (36.49 MB in decimal units in the tested environment). If the model is missing, it trains on the processed files. If those files are also missing, preprocessing looks for the two required raw CSVs together in the archive directory, the data directory, and finally the project root. When the raw files are unavailable the application identifies the files and dataset needed. The experiment and the GUI share the feature construction and ranking functions. They intentionally use different rating partitions because one measures held-out recovery and the other serves a reader from all known preferences.
+
+User lookup accepts unambiguous case variants while preserving exact IDs. Item lookup accepts MAL IDs, canonical names and English names. A prefix before a colon in an English title can supply a short alias such as \emph{Demon Slayer}. Different works can share a name. The numeric ID printed on each card lets the reader identify the selected edition.
+
+\begin{figure*}[t]\centering
+\includegraphics[width=.89\textwidth]{figures/fig5_gui_screenshot.png}
+\caption{Actual browser output for an uppercase username. The reader summary and five-title overview are shown together. Below the captured region, detail cards display genres, authors, item IDs and matched history titles.}\label{fig:gui}\end{figure*}
+Figure~\ref{fig:gui} shows the personalized tab. Reader statistics summarize all observed ratings or, for the positive count and genre, the positive subset. Beneath the overview, each item card identifies its format, authors and genre tags and shows a match explanation. The user-specific pool control can restrict retrieval to the 22,813 works with a serving-data rating. The item-search tab always searches the full catalog. The evaluation tab displays the held-out results. Unknown or empty inputs produce explicit feedback.
+
+\section{Experimental Results and Evaluation}
+\subsection{Validation and held-out retrieval}
+Table~\ref{tab:valid} records the complete selection grid. The highest inner validation MAP occurs with the \SelScheme{} weights and $\gamma=\SelGamma$. This establishes which of the six predefined configurations won under the chosen metric. It does not identify the optimal value for any individual block or establish that different cohorts would select the same weights.
+
+\begin{table}[t]\centering
+\caption{Training-only validation on \ValidUsers{} eligible readers}\label{tab:valid}
+\begin{tabular}{@{}lrrr@{}}\toprule
+Weight scheme & $\gamma$ & Precision@5 & MAP@5\\\midrule
+\ValidationRows
+\bottomrule\end{tabular}\end{table}
+
+\begin{table*}[t]\centering
+\caption{Held-out top-five retrieval for 2,000 readers. The titles column counts distinct recommendations across readers. Seconds cover cohort ranking, excluding model fitting and metric calculation.}\label{tab:results}
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+Method & Precision@5 & Recall@5 & MAP@5 & HitRate@5 & Titles & Seconds\\\midrule
+\BenchmarkRows
+\bottomrule\end{tabular}\end{table*}
+
+Table~\ref{tab:results} gives the full comparison. Random chooses unseen works uniformly without replacement for each reader. Most popular counts outer-training ratings of seven or higher, ranks titles by vote count, breaks count ties by numeric ID and excludes the user's training history. Popularity and the full personalized model compete for the same five positions. The latter gives \HitSlots{} hits in 10,000 slots, reaching \HitUsers{} readers at least once. Popularity reaches \PopHitUsers{}.
+
+The pooled-count and pooled TF-IDF experiments use identical concatenated text, unigram tokenization, minimum document frequency of two, and a 35,000-term limit. Both normalize the item rows and use the same capped centroid. Moving from counts to TF-IDF under these controls raises Precision@5 from 0.0129 to 0.0374. Genre-only and synopsis-only tests describe the usefulness of those sources individually. Comparing synopsis TF-IDF directly with pooled counts would change both the representation and the fields.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{figures/fig3_performance_comparison.png}
+\caption{Mean scores for methods searching the full catalog. The restricted-pool variant in Table~\ref{tab:results} solves a different retrieval task.}\label{fig:perf}\end{figure}
+
+Figure~\ref{fig:perf} also shows the aggregation comparison. With the profile cap held at 30, the combined centroid obtains Precision@5 of 0.0399 and the selected model obtains \FullPrecision{}. Removing only the author block from the selected model and renormalizing reduces MAP@5 from \FullMap{} to 0.0337. This is evidence that creator identity contributes to recovering recorded preferences under this protocol. It is a measured effect of including the block, not a causal claim about why a reader chose a work.
+
+\subsection{Uncertainty, exposure and candidate scope}
+For each reader we subtract the popularity metric from the selected-model metric. We bootstrap these paired differences by sampling readers with replacement 5,000 times (seed 617). Table~\ref{tab:ci} gives the percentile intervals. The MAP interval is entirely positive. Precision and hit-rate intervals include zero. The paired design preserves each user's difficulty for both methods.
+
+\begin{table}[t]\centering
+\caption{Selected model minus popularity, paired 95\% intervals}\label{tab:ci}
+\begin{tabular}{@{}lrrr@{}}\toprule
+Metric & Mean difference & Lower & Upper\\\midrule
+\IntervalRows
+\bottomrule\end{tabular}\end{table}
+
+The model recommends \FullTitles{} distinct titles over the complete test cohort, compared with \PopTitles{} for popularity. A list contains an average of \FullAuthors{} distinct credited author tokens. Each co-author counts once per list and missing credits contribute no token. Coverage measures how far recommendations extend across the catalog. Author count captures one kind of list concentration but can increase simply because a particular work has multiple collaborators.
+
+A training-rated pool can make the task easier by removing many candidates with no evidence in training. Of \PositiveEvents{} held-out positives for these test readers, \Outside{} belong to items outside that pool, affecting \OutsideUsers{} readers. All remain in the recall denominator. Thus a higher aggregate metric in the restricted run coexists with an inability to retrieve some genuine positives.
+
+\subsection{Qualitative inspection}
+The example reader in Fig.~\ref{fig:gui} has 65 ratings, 60 positives, a mean score of 8.03 and Shounen as the most common positive genre. The list includes \emph{Shingeki no Kyojin Volume 0}, the \emph{Tokyo Ghoul} one-shot and the \emph{Fullmetal Alchemist} light novel. Identity checks against the rating log confirm that the five recommended IDs are absent from this reader's history. A title-only check would conflate some adaptations with the works that elicited the recommendation.
+
+A query for \emph{Monster} by name or by ID 1 returns the same five works: \emph{Mujirushi}, \emph{Pluto}, \emph{Mou Hitotsu no Monster}, \emph{NASA} and \emph{21st Century Boys}. Naoki Urasawa is credited on all five. This is a good match for a creator-following use case. It offers little creator diversity for someone seeking an unfamiliar series. English searches for \emph{Attack on Titan} and \emph{Demon Slayer} resolve to IDs 23390 and 96792 respectively.
+
+\section{Discussion}
+Popularity and personalized retrieval reach similar fractions of readers at least once, yet their MAP values are \PopMap{} and \FullMap{}. The model is particularly useful for ordering relevant items near the front of a short list. This interpretation is more informative than a large ratio to a near-zero random baseline. The author ablation and example lists also show the trade-off: a feature that helps predict recorded preferences can drive exposure toward related editions.
+
+Reading histories are incomplete. A recommendation receives credit only if the user happened to rate that precise title positively in the held-out log. A suitable unread work can score as a miss. Conversely, retrieving an adaptation can yield a hit without exposing the reader to a new series. Measuring the extent of that effect requires reliable franchise groupings and a definition of how to treat sequels and other formats. We did not infer a franchise-level success rate from title strings.
+
+The reported cohort excludes users with very short histories and those with no positive on one side of the split. The metrics do not evaluate satisfaction among new users or validate the low-rating fallback. The item-search mode offers these users a way to navigate the catalog but has no independent relevance judgments here. A separate reader study could evaluate whether the five displayed works match the visitor's stated goal.
+
+A random within-user split cannot reconstruct what titles were available when a reader made a decision. The file contains no event times with which to impose a chronological cutoff \cite{ji}. The full-catalog vocabulary therefore represents a fixed-snapshot retrieval task. Earlier project iterations examined the same outer split. Training-only validation isolates model selection in the present pipeline, but this remains a retrospective benchmark. The intervals describe reader sampling for this split and omit between-snapshot or temporal variation.
+
+Finally, the recorded seconds reflect recommendation generation on the machine used for this run. Feature fitting and metric calculation are outside the timer for all content models. For popularity, constructing the positive-vote ordering is included. The browser additionally computes explanations and renders cards and optional remote images. These cohort timings should not be read as direct measurements of end-to-end GUI latency.
+
+\balance
+\section{Conclusion and Future Work}
+A sparse content representation recovered positive manga ratings in a large catalog, including works with missing synopses. Against a simple training-only popularity rule, the validation-selected model improved MAP@5 and exposed more titles across readers. Matched comparisons show the importance of creator metadata and the value of emphasizing high item-level similarities when profile length is controlled.
+
+A useful next experiment would ask readers whether they want another work from a familiar creator or a genuinely new franchise. Measuring both relevance and cross-franchise exposure would clarify when a diversity constraint helps. A time-stamped interaction source and prospective reader feedback would address questions that repeated splits of this snapshot cannot settle.
+
+\begin{thebibliography}{12}
+\bibitem{lops} P. Lops, M. de Gemmis, and G. Semeraro, ``Content-based recommender systems: State of the art and trends,'' in \emph{Recommender Systems Handbook}, Springer, 2011, pp. 73--105.
+\bibitem{pazzani} M. J. Pazzani and D. Billsus, ``Content-based recommendation systems,'' in \emph{The Adaptive Web}, Springer, 2007, pp. 325--341.
+\bibitem{dacrema} M. F. Dacrema, P. Cremonesi, and D. Jannach, ``Are we really making much progress? A worrying analysis of recent neural recommendation approaches,'' in \emph{Proc. ACM RecSys}, 2019, pp. 101--109, doi: 10.1145/3298689.3347058.
+\bibitem{dataset} ddmasterdon, ``Manga 2024 details with Review,'' Kaggle, ver. 4, Jul. 2023. [Online]. Available: \url{https://www.kaggle.com/datasets/ddmasterdon/manga-2023-details-with-review/versions/4}
+\bibitem{nltk} S. Bird, E. Klein, and E. Loper, \emph{Natural Language Processing with Python}. O'Reilly, 2009.
+\bibitem{wordnet} G. A. Miller, ``WordNet: A lexical database for English,'' \emph{Commun. ACM}, vol. 38, no. 11, pp. 39--41, 1995.
+\bibitem{ir} C. D. Manning, P. Raghavan, and H. Schütze, \emph{Introduction to Information Retrieval}. Cambridge University Press, 2008.
+\bibitem{sklearn} F. Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011.
+\bibitem{streamlit} Streamlit, \emph{Streamlit API Reference}, ver. 1.49.0. [Online]. Available: \url{https://docs.streamlit.io/1.49.0/develop/api-reference}
+\bibitem{ji} Y. Ji, A. Sun, J. Zhang, and C. Li, ``A critical study on data leakage in recommender system offline evaluation,'' arXiv:2010.11060, 2020.
+\end{thebibliography}
+\end{document}

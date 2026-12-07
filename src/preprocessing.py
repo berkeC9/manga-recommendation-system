@@ -4,6 +4,7 @@ import ast
 import html
 import json
 import re
+from tempfile import TemporaryDirectory
 import unicodedata
 from pathlib import Path
 
@@ -45,7 +46,10 @@ def ensure_nltk_resources():
         try:
             nltk.data.find(path)
         except LookupError:
-            nltk.download(package, quiet=True)
+            try:
+                nltk.data.find(path + ".zip")
+            except LookupError:
+                nltk.download(package, quiet=True, raise_on_error=True)
 
 
 def safe_literal_eval(value):
@@ -350,21 +354,35 @@ def run_preprocessing():
     """Run preprocessing on raw CSV files and save cleaned datasets."""
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
-    print(f"Loading raw manga catalog from {RAW_MANGA_PATH}...")
-    raw_manga = pd.read_csv(RAW_MANGA_PATH, low_memory=False)
+    # Read the two related tables from the same dataset directory.
+    for directory in (RAW_DIR, PROJECT_ROOT / "data", PROJECT_ROOT):
+        manga_path = directory / RAW_MANGA_PATH.name
+        ratings_path = directory / RAW_RATINGS_PATH.name
+        if manga_path.is_file() and ratings_path.is_file():
+            break
+    else:
+        raise FileNotFoundError(
+            "Place manga_raw.csv and manga_ratinga.csv from Kaggle dataset "
+            "ddmasterdon/manga-2023-details-with-review (v4) together in data/archive/."
+        )
+    print(f"Loading raw manga catalog from {manga_path}...")
+    raw_manga = pd.read_csv(manga_path, low_memory=False)
     manga_df, manga_stats = preprocess_manga(raw_manga)
 
-    print(f"Loading raw ratings from {RAW_RATINGS_PATH}...")
-    raw_ratings = pd.read_csv(RAW_RATINGS_PATH, low_memory=False)
+    print(f"Loading raw ratings from {ratings_path}...")
+    raw_ratings = pd.read_csv(ratings_path, low_memory=False)
     valid_ids = set(manga_df["id"].tolist())
     ratings_df, rating_stats = preprocess_ratings(raw_ratings, valid_ids)
 
-    manga_df.to_csv(PROCESSED_MANGA_PATH, index=False)
-    ratings_df.to_csv(PROCESSED_RATINGS_PATH, index=False)
-
     summary = {"manga": manga_stats, "ratings": rating_stats}
-    with open(SUMMARY_PATH, "w", encoding="utf-8") as f:
-        json.dump(summary, f, indent=2)
+    # Complete serialization before publishing a table that other entry points can open.
+    with TemporaryDirectory(dir=PROCESSED_DIR) as tmp:
+        staging = Path(tmp)
+        manga_df.to_csv(staging / PROCESSED_MANGA_PATH.name, index=False)
+        ratings_df.to_csv(staging / PROCESSED_RATINGS_PATH.name, index=False)
+        (staging / SUMMARY_PATH.name).write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        for target in (PROCESSED_MANGA_PATH, PROCESSED_RATINGS_PATH, SUMMARY_PATH):
+            (staging / target.name).replace(target)
 
     print(f"Saved cleaned manga catalog: {PROCESSED_MANGA_PATH} ({len(manga_df):,} rows)")
     print(f"Saved cleaned ratings: {PROCESSED_RATINGS_PATH} ({len(ratings_df):,} rows)")
