@@ -19,7 +19,7 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-We examine how well manga metadata can recover a reader's held-out positive ratings in a five-item list. The cleaned MyAnimeList snapshot contains 41,047 titles and 1,185,255 ratings from 29,777 users. Descriptions, genres, authors, magazines and titles form separate TF-IDF blocks, alongside one-hot features for format and publication status. A validation split inside the training partition selects field weights and a cosine similarity exponent. On 2,000 eligible test users the selected model obtains Precision@5 of \FullPrecision{}, Recall@5 of \FullRecall{}, MAP@5 of \FullMap{} and HitRate@5 of \FullHit{}. A baseline using positive training votes reaches MAP@5 of \PopMap{}. Paired user-level intervals support an improvement in MAP, while the difference in precision is less certain. The deployed interface provides personalized lists, item search and explanations based on the reader's history.
+We examine how well manga metadata can recover a reader's held-out positive ratings in a five-item list. The cleaned MyAnimeList snapshot contains 41,047 titles and 1,185,255 ratings from 29,777 users. Descriptions, genres, authors, magazines and titles form separate TF-IDF blocks, alongside one-hot features for format and publication status. A validation split inside the training partition selects field weights and a cosine similarity exponent. On 2,000 eligible test users the selected model obtains Precision@5 of \FullPrecision{}, Recall@5 of \FullRecall{}, MAP@5 of \FullMap{} and HitRate@5 of \FullHit{}. A baseline using positive training votes reaches MAP@5 of \PopMap{}. Paired user-level intervals support improvements in MAP@5 and Recall@5, while the difference in precision is less certain. The deployed interface provides personalized lists, item search and explanations based on the reader's history.
 \end{abstract}
 \begin{IEEEkeywords}
 content-based recommendation, information retrieval, manga, TF-IDF, ranking evaluation
@@ -156,8 +156,8 @@ At startup the Streamlit application~\cite{streamlit} loads the saved model (36.
 User lookup accepts unambiguous case variants while preserving exact IDs. Item lookup accepts MAL IDs, canonical names and English names. A prefix before a colon in an English title can supply a short alias such as \emph{Demon Slayer}. Different works can share a name. The numeric ID printed on each card lets the reader identify the selected edition.
 
 \begin{figure*}[t]\centering
-\includegraphics[width=.89\textwidth]{figures/fig5_gui_screenshot.png}
-\caption{Actual browser output for an uppercase username. The reader summary and five-title overview are shown together. Below the captured region, detail cards display genres, authors, item IDs and matched history titles.}\label{fig:gui}\end{figure*}
+\includegraphics[width=.78\textwidth]{figures/fig5_gui_screenshot.png}
+\caption{Actual browser output for an uppercase username. The reader summary, five-title overview (with format, genres, authors and scores) and the first detail card with cover art, MAL ID and matched history titles are shown together.}\label{fig:gui}\end{figure*}
 Figure~\ref{fig:gui} shows the personalized tab. Reader statistics summarize all observed ratings or, for the positive count and genre, the positive subset. Beneath the overview, each item card identifies its format, authors and genre tags and shows a match explanation. The user-specific pool control can restrict retrieval to the 22,813 works with a serving-data rating. The item-search tab always searches the full catalog. The evaluation tab displays the held-out results. Unknown or empty inputs produce explicit feedback.
 
 \section{Experimental Results and Evaluation}
@@ -189,7 +189,7 @@ The pooled-count and pooled TF-IDF experiments use identical concatenated text, 
 Figure~\ref{fig:perf} also shows the aggregation comparison. With the profile cap held at 30, the combined centroid obtains Precision@5 of 0.0399 and the selected model obtains \FullPrecision{}. Removing only the author block from the selected model and renormalizing reduces MAP@5 from \FullMap{} to 0.0337. This is evidence that creator identity contributes to recovering recorded preferences under this protocol. It is a measured effect of including the block, not a causal claim about why a reader chose a work.
 
 \subsection{Uncertainty, exposure and candidate scope}
-For each reader we subtract the popularity metric from the selected-model metric. We bootstrap these paired differences by sampling readers with replacement 5,000 times (seed 617). Table~\ref{tab:ci} gives the percentile intervals. The MAP interval is entirely positive. Precision and hit-rate intervals include zero. The paired design preserves each user's difficulty for both methods.
+For each reader we subtract the popularity metric from the selected-model metric. We bootstrap these paired differences by sampling readers with replacement 5,000 times (seed 617). Table~\ref{tab:ci} gives the percentile intervals. Both the MAP@5 and Recall@5 intervals are entirely positive. Precision@5 and HitRate@5 intervals include zero. The paired design preserves each user's difficulty for both methods.
 
 \begin{table}[t]\centering
 \caption{Selected model minus popularity, paired 95\% intervals}\label{tab:ci}
@@ -203,7 +203,7 @@ The model recommends \FullTitles{} distinct titles over the complete test cohort
 A training-rated pool can make the task easier by removing many candidates with no evidence in training. Of \PositiveEvents{} held-out positives for these test readers, \Outside{} belong to items outside that pool, affecting \OutsideUsers{} readers. All remain in the recall denominator. Thus a higher aggregate metric in the restricted run coexists with an inability to retrieve some genuine positives.
 
 \subsection{Qualitative inspection}
-The example reader in Fig.~\ref{fig:gui} has 65 ratings, 60 positives, a mean score of 8.03 and Shounen as the most common positive genre. The list includes \emph{Shingeki no Kyojin Volume 0}, the \emph{Tokyo Ghoul} one-shot and the \emph{Fullmetal Alchemist} light novel. Identity checks against the rating log confirm that the five recommended IDs are absent from this reader's history. A title-only check would conflate some adaptations with the works that elicited the recommendation.
+The example reader in Fig.~\ref{fig:gui} has 65 ratings, 60 positives, a mean score of 8.03 and Shounen as the most common positive genre. The list includes \emph{Shingeki no Kyojin Volume 0}, the \emph{Kimetsu no Yaiba} one-shot and the \emph{Fullmetal Alchemist} light novel. Identity checks against the rating log confirm that the five recommended IDs are absent from this reader's history. A title-only check would conflate some adaptations with the works that elicited the recommendation.
 
 A query for \emph{Monster} by name or by ID 1 returns the same five works: \emph{Mujirushi}, \emph{Pluto}, \emph{Mou Hitotsu no Monster}, \emph{NASA} and \emph{21st Century Boys}. Naoki Urasawa is credited on all five. This is a good match for a creator-following use case. It offers little creator diversity for someone seeking an unfamiliar series. English searches for \emph{Attack on Titan} and \emph{Demon Slayer} resolve to IDs 23390 and 96792 respectively.
 

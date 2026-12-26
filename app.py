@@ -290,9 +290,16 @@ def main():
                     cleaned_uid, top_k=5, rated_pool_only=rated_pool_only
                 )
 
-                # A compact list allows readers to compare all five titles before opening details.
-                overview = recs_df[["rank", "title", "media_type"]].rename(
-                    columns={"rank": "Rank", "title": "Recommended title", "media_type": "Format"}
+                # A compact list allows readers to compare all five titles and key content features before opening details.
+                overview = pd.DataFrame(
+                    {
+                        "Rank": recs_df["rank"],
+                        "Recommended title": recs_df["title"],
+                        "Format": recs_df["media_type"].map(format_label),
+                        "Genres": recs_df["genres_display"].fillna("Unspecified").replace("", "Unspecified"),
+                        "Author": recs_df["authors_display"].fillna("Unknown").replace("", "Unknown"),
+                        "Score": recs_df["similarity_score"].map("{:.4f}".format),
+                    }
                 )
                 st.table(overview.set_index("Rank"))
                 for _, row in recs_df.iterrows():

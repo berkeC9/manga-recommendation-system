@@ -155,9 +155,9 @@ def generate_architecture_diagram():
         2.00,
         "3. Feature Vectorization",
         "Combined Sparse Vectors\n\n"
-        "Field-specific TF-IDF (1-2 grams):\n"
-        "Synopsis, Genres, Authors,\n"
-        "Serialization, Cleaned Title\n\n"
+        "Field-specific TF-IDF:\n"
+        "Synopsis & Title (1-2 grams)\n"
+        "Genres, Authors, Serialization\n\n"
         "One-Hot Encoding:\n"
         "Media Type, Status\n"
         "L2-Normalized (56,107 features)",
