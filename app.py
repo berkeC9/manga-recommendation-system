@@ -110,9 +110,9 @@ def render_manga_card(row, show_reason=True):
                     st.caption(f"**Cosine Similarity:** {row['similarity_score']:.4f}")
 
             st.caption(
-                f"MAL ID: {manga_id} | Type: {media_type} | Status: {status} | "
-                f"Author: {authors} | Magazine: {magazine} | MAL Mean: {mean_score}"
+                f"MAL ID: {manga_id} | Type: {media_type} | Status: {status} | MAL Mean: {mean_score}"
             )
+            st.caption(f"Author: {authors} | Magazine: {magazine}")
             st.markdown(f"**Genres:** {genres}")
 
             if show_reason and "matched_from" in row and pd.notna(row["matched_from"]):
@@ -150,6 +150,42 @@ def get_user_stats(rec, user_id):
     }
 
 
+def find_closest_usernames(rec, query, n=5, cutoff=0.6):
+    """Return closest known usernames using case-insensitive matching."""
+    folded_map = {}
+    for uname in rec.user_ratings:
+        folded_map.setdefault(uname.casefold(), []).append(uname)
+    raw_matches = difflib.get_close_matches(
+        query.casefold(), list(folded_map.keys()), n=n, cutoff=cutoff
+    )
+    suggestions = []
+    for match in raw_matches:
+        for uname in folded_map[match]:
+            suggestions.append(uname)
+            if len(suggestions) >= n:
+                return suggestions
+    return suggestions
+
+
+def find_other_editions(manga_df, q_row, limit=6):
+    """Find other catalog entries sharing the exact same canonical title."""
+    title_key = str(q_row["title"]).strip().casefold()
+    q_id = int(q_row["id"])
+    if not title_key:
+        return []
+    same_title = manga_df[
+        (manga_df["title"].fillna("").astype(str).str.strip().str.casefold() == title_key)
+        & (manga_df["id"] != q_id)
+    ].sort_values("id")
+    editions = [
+        f"ID {int(r['id'])} ({format_label(r['media_type'])})"
+        for _, r in same_title.head(limit).iterrows()
+    ]
+    if len(same_title) > limit:
+        editions.append(f"+{len(same_title) - limit} more")
+    return editions
+
+
 def select_sample_user(username):
     st.session_state["user_id_input"] = username
     st.session_state["run_user_rec"] = True
@@ -179,25 +215,9 @@ def main():
 
     st.title("Content-Based Manga Recommendation System")
     st.caption(
-        f"MyAnimeList Dataset | TF-IDF + One-Hot Encoding | Cosine Similarity (gamma = {rec.gamma:g})"
+        f"{len(rec.manga_df):,} manga | {len(rec.user_ratings):,} users | "
+        f"{rec.item_matrix.shape[1]:,} TF-IDF + One-Hot features | Cosine Similarity (gamma = {rec.gamma:g})"
     )
-
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Catalog Manga", f"{len(rec.manga_df):,}")
-    k2.metric("Users", f"{len(rec.user_ratings):,}")
-    k3.metric("Features", f"{rec.item_matrix.shape[1]:,}")
-    if eval_df is not None:
-        best_row = eval_df[
-            eval_df["Model"] == "Selected model (full catalog)"
-        ]
-        if not best_row.empty:
-            p5_val = float(best_row["Precision@5"].iloc[0])
-            map_val = float(best_row["MAP@5"].iloc[0])
-            k4.metric("Test P@5 / MAP@5", f"{p5_val:.4f} / {map_val:.4f}")
-        else:
-            k4.metric("Similarity Metric", "Cosine")
-    else:
-        k4.metric("Similarity Metric", "Cosine")
 
     with st.sidebar:
         st.header("Settings")
@@ -221,15 +241,6 @@ def main():
                 args=(uname,),
                 width="stretch",
             )
-
-        st.divider()
-        st.subheader("Method Summary")
-        st.markdown(
-            "- **Features:** TF-IDF (synopsis, genres, authors, magazine, title) + One-Hot (media type, status)\n"
-            "- **Similarity:** Cosine Similarity\n"
-            f"- **User Profile:** Positive ratings (score 7+), power weight (`gamma = {rec.gamma:g}`)\n"
-            "- **Recommendations:** Top 5 unseen manga"
-        )
 
     tab_user, tab_item, tab_eval = st.tabs(
         [
@@ -270,9 +281,7 @@ def main():
                     f"Unknown User ID: '{cleaned_uid}' was not found in the dataset. "
                     "Please check the spelling or try one of the sample users on the left."
                 )
-                suggestions = difflib.get_close_matches(
-                    cleaned_uid, list(rec.user_ratings.keys()), n=5, cutoff=0.6
-                )
+                suggestions = find_closest_usernames(rec, cleaned_uid, n=5, cutoff=0.6)
                 if suggestions:
                     st.info("Closest usernames: " + ", ".join(f"`{s}`" for s in suggestions))
             else:
@@ -382,6 +391,13 @@ def main():
                         f"**Genres:** {q_row['genres_display'] or 'N/A'} | "
                         f"**Author:** {q_row['authors_display'] or 'Unknown'}"
                     )
+                    other_editions = find_other_editions(rec.manga_df, q_row)
+                    if other_editions:
+                        st.caption(
+                            "Other editions with the same title: "
+                            + ", ".join(other_editions)
+                            + ". Enter a MAL ID above to query a specific edition."
+                        )
                     for _, row in sim_df.iterrows():
                         render_manga_card(row, show_reason=False)
 
