@@ -1,6 +1,7 @@
 """Streamlit GUI for the content-based manga recommendation system."""
 
 import difflib
+import html
 import json
 import sys
 from collections import Counter
@@ -32,6 +33,368 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+APP_STYLES = """
+<style>
+@keyframes cardEnter {
+    0% {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.block-container,
+[data-testid="stMainBlockContainer"] {
+    padding-left: 2rem;
+    padding-right: 2rem;
+    padding-top: 4.25rem;
+    max-width: 100%;
+}
+
+[data-testid="stColumn"] {
+    min-width: 0;
+}
+
+[data-testid="stSidebar"] {
+    border-right: 1px solid #dbe4ef;
+}
+
+.app-header {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #2b6cb0;
+    border-radius: 12px;
+    padding: 1.1rem 1.35rem;
+    margin-bottom: 0.75rem;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.app-header-title {
+    margin: 0 0 0.45rem 0;
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #1a202c;
+    letter-spacing: -0.015em;
+}
+
+.app-header-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+}
+
+.meta-chip {
+    display: inline-block;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    font-size: 0.78rem;
+    font-weight: 500;
+    padding: 0.16rem 0.55rem;
+    border-radius: 999px;
+}
+
+.meta-chip-accent {
+    background: #ebf4ff;
+    border-color: #bee3f8;
+    color: #1e4e8c;
+}
+
+[data-baseweb="tab-list"] {
+    gap: 0.35rem;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 0.2rem;
+}
+
+[data-baseweb="tab"] {
+    border-radius: 8px 8px 0 0;
+    padding: 0.45rem 0.85rem;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+[data-baseweb="tab"]:hover {
+    background-color: rgba(43, 108, 176, 0.07);
+}
+
+div.stButton > button {
+    border-radius: 9px;
+    font-weight: 500;
+    padding-left: 0.6rem;
+    padding-right: 0.6rem;
+    transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+                box-shadow 0.2s ease,
+                border-color 0.2s ease,
+                background-color 0.2s ease;
+}
+
+div.stButton > button:hover {
+    transform: translateY(-2px);
+}
+
+div.stButton > button:active {
+    transform: translateY(0) scale(0.98);
+}
+
+div.stButton > button[kind="primary"] {
+    box-shadow: 0 2px 6px rgba(43, 108, 176, 0.22);
+}
+
+div.stButton > button[kind="primary"]:hover {
+    box-shadow: 0 6px 14px rgba(43, 108, 176, 0.30);
+}
+
+div.stButton > button[kind="secondary"] {
+    background-color: #ffffff;
+    border: 1px solid #d7e0eb;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+div.stButton > button[kind="secondary"]:hover {
+    border-color: #2b6cb0;
+    background-color: #f0f7ff;
+    color: #1e4e8c;
+    box-shadow: 0 4px 10px rgba(43, 108, 176, 0.10);
+}
+
+[data-testid="stTextInput"] input {
+    background-color: #ffffff;
+    border-radius: 9px;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+[data-testid="stTextInput"] input:focus {
+    box-shadow: 0 0 0 3px rgba(43, 108, 176, 0.15);
+}
+
+[data-testid="stMetric"] {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0.7rem 0.9rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+                box-shadow 0.22s ease,
+                border-color 0.22s ease;
+}
+
+[data-testid="stMetric"]:hover {
+    transform: translateY(-2px);
+    border-color: #cbd5e1;
+    box-shadow: 0 6px 14px rgba(15, 23, 42, 0.07);
+}
+
+[data-testid="stMetricLabel"] p {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #64748b;
+    letter-spacing: 0.02em;
+}
+
+[data-testid="stMetricValue"] {
+    font-size: 1.65rem;
+    font-weight: 700;
+    color: #1a202c;
+}
+
+[data-testid="stTable"] {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+    margin-top: 0.35rem;
+    margin-bottom: 0.85rem;
+}
+
+[data-testid="stTable"] thead th {
+    background-color: #f1f5f9;
+    color: #334155;
+    font-weight: 600;
+}
+
+[data-testid="stTable"] tbody tr {
+    transition: background-color 0.15s ease;
+}
+
+[data-testid="stTable"] tbody tr:hover {
+    background-color: #f4f9ff;
+}
+
+[class*="st-key-rec_card_"] {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1),
+                box-shadow 0.24s ease,
+                border-color 0.24s ease;
+    animation: cardEnter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[class*="st-key-rec_card_"]:hover {
+    transform: translateY(-3px);
+    border-color: #90cdf4 !important;
+    box-shadow: 0 10px 22px rgba(43, 108, 176, 0.11);
+}
+
+[class*="st-key-rec_card_"] img {
+    border-radius: 8px;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+[class*="st-key-rec_card_"]:hover img {
+    transform: scale(1.035);
+}
+
+[class*="st-key-fig_card_"] {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.card-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 0.35rem;
+}
+
+.card-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.rank-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #2b6cb0;
+    color: #ffffff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.14rem 0.5rem;
+    border-radius: 7px;
+}
+
+.card-title {
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: #1a202c;
+    line-height: 1.3;
+}
+
+.score-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.score-pill {
+    background: #ebf4ff;
+    border: 1px solid #bee3f8;
+    color: #1e4e8c;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+}
+
+.cosine-pill {
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+}
+
+.card-meta {
+    font-size: 0.82rem;
+    color: #475569;
+    line-height: 1.5;
+    margin-bottom: 0.45rem;
+}
+
+.genre-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.32rem;
+    margin-bottom: 0.5rem;
+}
+
+.genre-pill {
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.genre-pill:hover {
+    background: #e6f0fc;
+    border-color: #90cdf4;
+    color: #1e4e8c;
+}
+
+.match-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 3px solid #2b6cb0;
+    border-radius: 7px;
+    padding: 0.4rem 0.65rem;
+    font-size: 0.84rem;
+    color: #1e293b;
+}
+
+.selected-banner {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #2b6cb0;
+    border-radius: 10px;
+    padding: 0.75rem 1rem;
+    margin: 0.35rem 0 0.55rem 0;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+    font-size: 0.9rem;
+    color: #1e293b;
+    line-height: 1.55;
+}
+
+.selected-banner-meta {
+    font-size: 0.83rem;
+    color: #475569;
+    margin-top: 0.15rem;
+}
+
+[data-testid="stExpander"] {
+    border-radius: 8px;
+    border-color: #e2e8f0;
+    background-color: #f8fafc;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+</style>
+"""
+
 
 @st.cache_resource(show_spinner="Loading recommendation model...")
 def load_recommender():
@@ -62,7 +425,7 @@ def format_label(raw):
     return str(raw).replace("_", " ").title()
 
 
-def render_manga_card(row, show_reason=True):
+def render_manga_card(row, show_reason=True, key_prefix="rec"):
     """Render a recommendation card with cover image, metadata, score, and synopsis."""
     rank = int(row["rank"])
     title = str(row["title"])
@@ -80,17 +443,56 @@ def render_manga_card(row, show_reason=True):
         and str(row["serialization_display"]).strip()
         else "N/A"
     )
-    genres = (
+    genres_raw = (
         str(row["genres_display"])
         if pd.notna(row["genres_display"]) and str(row["genres_display"]).strip()
         else "Unspecified"
     )
+    genre_tags = [g.strip() for g in genres_raw.split(",") if g.strip()] or ["Unspecified"]
     mean_score = f"{row['mean']:.2f}" if pd.notna(row["mean"]) else "N/A"
     image_url = str(row["image_url"]).strip() if pd.notna(row["image_url"]) else ""
     synopsis = str(row["synopsis_display"]).strip() if pd.notna(row["synopsis_display"]) else ""
 
-    with st.container(border=True):
-        col_img, col_info = st.columns([1, 6.2], gap="medium")
+    if show_reason and "max_item_cosine" in row:
+        score_html = (
+            f'<span class="score-pill">Score {row["similarity_score"]:.4f}</span>'
+            f'<span class="cosine-pill">Peak {row["max_item_cosine"]:.2f}</span>'
+        )
+    else:
+        score_html = (
+            f'<span class="score-pill">Cosine {row["similarity_score"]:.4f}</span>'
+        )
+
+    genres_html = "".join(
+        f'<span class="genre-pill">{html.escape(tag)}</span>' for tag in genre_tags
+    )
+    match_html = ""
+    if show_reason and "matched_from" in row and pd.notna(row["matched_from"]):
+        match_text = html.escape(str(row["matched_from"]))
+        match_html = (
+            f'<div class="match-box"><strong>Similar to your rated manga:</strong> '
+            f"{match_text}</div>"
+        )
+
+    card_body = (
+        f'<div class="card-head">'
+        f'<div class="card-title-group">'
+        f'<span class="rank-pill">#{rank}</span>'
+        f'<span class="card-title">{html.escape(title)}</span>'
+        f"</div>"
+        f'<div class="score-group">{score_html}</div>'
+        f"</div>"
+        f'<div class="card-meta">'
+        f"MAL ID: {manga_id} | Type: {html.escape(media_type)} | "
+        f"Status: {html.escape(status)} | MAL Mean: {html.escape(mean_score)}<br>"
+        f"Author: {html.escape(authors)} | Magazine: {html.escape(magazine)}"
+        f"</div>"
+        f'<div class="genre-list">{genres_html}</div>'
+        f"{match_html}"
+    )
+
+    with st.container(border=True, key=f"rec_card_{key_prefix}_{rank}_{manga_id}"):
+        col_img, col_info = st.columns([1.15, 5.85], gap="medium")
         with col_img:
             if image_url.startswith("http"):
                 st.image(image_url, width=100)
@@ -98,26 +500,7 @@ def render_manga_card(row, show_reason=True):
                 st.caption("No cover image")
 
         with col_info:
-            head_left, head_right = st.columns([3.8, 2.2])
-            with head_left:
-                st.markdown(f"#### #{rank}. {title}")
-            with head_right:
-                if show_reason and "max_item_cosine" in row:
-                    st.caption(
-                        f"**Score:** {row['similarity_score']:.4f} | **Peak Cosine:** {row['max_item_cosine']:.2f}"
-                    )
-                else:
-                    st.caption(f"**Cosine Similarity:** {row['similarity_score']:.4f}")
-
-            st.caption(
-                f"MAL ID: {manga_id} | Type: {media_type} | Status: {status} | MAL Mean: {mean_score}"
-            )
-            st.caption(f"Author: {authors} | Magazine: {magazine}")
-            st.markdown(f"**Genres:** {genres}")
-
-            if show_reason and "matched_from" in row and pd.notna(row["matched_from"]):
-                st.markdown(f"**Similar to your rated manga:** {row['matched_from']}")
-
+            st.html(card_body)
             if synopsis:
                 preview = (
                     synopsis
@@ -213,10 +596,17 @@ def main():
     if "run_item_rec" not in st.session_state:
         st.session_state["run_item_rec"] = False
 
-    st.title("Content-Based Manga Recommendation System")
-    st.caption(
-        f"{len(rec.manga_df):,} manga | {len(rec.user_ratings):,} users | "
-        f"{rec.item_matrix.shape[1]:,} TF-IDF + One-Hot features | Cosine Similarity (gamma = {rec.gamma:g})"
+    st.html(APP_STYLES)
+    st.html(
+        '<div class="app-header">'
+        '<h1 class="app-header-title">Content-Based Manga Recommendation System</h1>'
+        '<div class="app-header-meta">'
+        f'<span class="meta-chip">{len(rec.manga_df):,} manga</span>'
+        f'<span class="meta-chip">{len(rec.user_ratings):,} users</span>'
+        f'<span class="meta-chip">{rec.item_matrix.shape[1]:,} TF-IDF + One-Hot features</span>'
+        f'<span class="meta-chip meta-chip-accent">Cosine Similarity (gamma = {rec.gamma:g})</span>'
+        "</div>"
+        "</div>"
     )
 
     with st.sidebar:
@@ -252,7 +642,7 @@ def main():
 
     with tab_user:
         st.subheader("Top-5 Recommendations by User ID")
-        c_in, c_btn = st.columns([3.5, 1.8], vertical_alignment="bottom")
+        c_in, c_btn = st.columns([2.8, 1.7], vertical_alignment="bottom")
         with c_in:
             user_input = st.text_input(
                 "User ID (MyAnimeList Username)",
@@ -289,9 +679,9 @@ def main():
                 profile = get_user_stats(rec, cleaned_uid)
                 st.success(f"Top 5 recommendations for user '{cleaned_uid}':")
 
-                u1, u2, u3, u4 = st.columns(4)
+                u1, u2, u3, u4 = st.columns([0.85, 1.05, 0.85, 1.45])
                 u1.metric("Rated Manga", f"{profile['total_rated']:,}")
-                u2.metric("Positive Ratings (7+)", f"{profile['positive_count']:,}")
+                u2.metric("Positive (7+)", f"{profile['positive_count']:,}")
                 u3.metric("Mean Score", f"{profile['mean_score']:.2f}")
                 u4.metric("Top Genre", profile["top_genre"])
 
@@ -312,7 +702,7 @@ def main():
                 )
                 st.table(overview.set_index("Rank"))
                 for _, row in recs_df.iterrows():
-                    render_manga_card(row, show_reason=True)
+                    render_manga_card(row, show_reason=True, key_prefix="user")
 
                 with st.expander("Show user's highest-rated manga", expanded=False):
                     hist_df = rec.get_user_history(cleaned_uid, top_n=10).rename(
@@ -332,7 +722,7 @@ def main():
         st.subheader("Find 5 Similar Manga")
         st.caption("Select an example below or enter any manga title / MAL ID:")
 
-        chip_cols = st.columns(len(SAMPLE_MANGA))
+        chip_cols = st.columns([0.8, 0.8, 0.95, 1.05, 1.55], gap="small")
         for col, mtitle in zip(chip_cols, SAMPLE_MANGA):
             col.button(
                 mtitle,
@@ -342,7 +732,7 @@ def main():
                 width="stretch",
             )
 
-        m_in, m_btn = st.columns([3.5, 1.8], vertical_alignment="bottom")
+        m_in, m_btn = st.columns([2.8, 1.7], vertical_alignment="bottom")
         with m_in:
             manga_query = st.text_input(
                 "Manga Title or MAL ID",
@@ -385,11 +775,26 @@ def main():
                     if matches:
                         st.info("Closest titles: " + ", ".join(f"`{m}`" for m in matches))
                 else:
-                    st.info(
-                        f"**Selected Manga:** {q_row['title']} (ID: {int(q_row['id'])}) | "
-                        f"**Type:** {format_label(q_row['media_type'])} | "
-                        f"**Genres:** {q_row['genres_display'] or 'N/A'} | "
-                        f"**Author:** {q_row['authors_display'] or 'Unknown'}"
+                    q_genres = (
+                        str(q_row["genres_display"]).strip()
+                        if pd.notna(q_row["genres_display"]) and str(q_row["genres_display"]).strip()
+                        else "N/A"
+                    )
+                    q_authors = (
+                        str(q_row["authors_display"]).strip()
+                        if pd.notna(q_row["authors_display"]) and str(q_row["authors_display"]).strip()
+                        else "Unknown"
+                    )
+                    st.html(
+                        '<div class="selected-banner">'
+                        f'<strong>Selected Manga:</strong> {html.escape(str(q_row["title"]))} '
+                        f'(MAL ID: {int(q_row["id"])}) | '
+                        f'<strong>Type:</strong> {html.escape(format_label(q_row["media_type"]))}'
+                        '<div class="selected-banner-meta">'
+                        f'<strong>Genres:</strong> {html.escape(q_genres)} | '
+                        f'<strong>Author:</strong> {html.escape(q_authors)}'
+                        "</div>"
+                        "</div>"
                     )
                     other_editions = find_other_editions(rec.manga_df, q_row)
                     if other_editions:
@@ -399,7 +804,7 @@ def main():
                             + ". Enter a MAL ID above to query a specific edition."
                         )
                     for _, row in sim_df.iterrows():
-                        render_manga_card(row, show_reason=False)
+                        render_manga_card(row, show_reason=False, key_prefix="item")
 
     with tab_eval:
         st.subheader("Evaluation Results (80/20 Split)")
@@ -411,16 +816,18 @@ def main():
                     f"Test: {eval_meta['test_ratings']:,} | "
                     f"Evaluated users: {eval_meta['evaluated_users']:,}"
                 )
-            st.dataframe(eval_df, width="stretch", hide_index=True)
+            st.dataframe(eval_df, width="stretch", hide_index=True, height=422)
         else:
             st.info("Run `python src/evaluate.py` first to generate evaluation results.")
 
         fig_perf = FIGURES_DIR / "fig3_performance_comparison.png"
         fig_arch = FIGURES_DIR / "fig4_system_architecture.png"
         if fig_perf.exists():
-            st.image(str(fig_perf), caption="Model Performance Comparison", width="stretch")
+            with st.container(border=True, key="fig_card_perf"):
+                st.image(str(fig_perf), caption="Model Performance Comparison", width="stretch")
         if fig_arch.exists():
-            st.image(str(fig_arch), caption="System Architecture", width="stretch")
+            with st.container(border=True, key="fig_card_arch"):
+                st.image(str(fig_arch), caption="System Architecture", width="stretch")
 
 
 if __name__ == "__main__":
