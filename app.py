@@ -224,8 +224,11 @@ html, body, [data-testid="stAppViewContainer"], .stApp {{
     transition: var(--theme-ease);
 }}
 
-[data-testid="stToolbar"],
+[data-testid="stToolbarActions"],
+[data-testid="stAppDeployButton"],
 [data-testid="stDeployButton"],
+[data-testid="stMainMenu"],
+[data-testid="stStatusWidget"],
 [data-testid="stDecoration"],
 #MainMenu {{
     display: none !important;
@@ -233,20 +236,45 @@ html, body, [data-testid="stAppViewContainer"], .stApp {{
 
 [data-testid="stHeader"] {{
     background: transparent !important;
-    height: 0 !important;
-    min-height: 0 !important;
-    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    pointer-events: none !important;
+    z-index: 1000010 !important;
 }}
 
-[data-testid="stExpandSidebarButton"] {{
-    top: 66px !important;
+[data-testid="stToolbar"] {{
+    background: transparent !important;
+    pointer-events: none !important;
+}}
+
+[data-testid="stExpandSidebarButton"],
+[data-testid="stSidebarCollapsedControl"],
+[data-testid="collapsedControl"] {{
+    pointer-events: auto !important;
+    position: fixed !important;
+    top: 68px !important;
     left: 0.75rem !important;
     background-color: {palette["surface"]} !important;
     border: 1px solid {palette["border"]} !important;
-    border-radius: 8px !important;
+    border-radius: 9px !important;
+    box-shadow: {palette["card_shadow"]} !important;
     color: {palette["text"]} !important;
-    z-index: 1000 !important;
+    z-index: 1000020 !important;
     transition: var(--theme-ease);
+}}
+
+[data-testid="stExpandSidebarButton"] button,
+[data-testid="stSidebarCollapsedControl"] button,
+[data-testid="collapsedControl"] button {{
+    pointer-events: auto !important;
+    color: {palette["text"]} !important;
+}}
+
+[data-testid="stExpandSidebarButton"] svg,
+[data-testid="stSidebarCollapsedControl"] svg,
+[data-testid="collapsedControl"] svg {{
+    color: {palette["text"]} !important;
+    fill: {palette["text"]} !important;
 }}
 
 .block-container,
@@ -270,7 +298,7 @@ html, body, [data-testid="stAppViewContainer"], .stApp {{
     right: 0 !important;
     width: 100vw !important;
     height: 58px !important;
-    z-index: 99999 !important;
+    z-index: 1000005 !important;
     background-color: {palette["navbar_bg"]} !important;
     border: none !important;
     border-bottom: 1px solid {palette["navbar_border"]} !important;
@@ -1166,7 +1194,6 @@ def render_top_navbar():
     """Render a full-viewport top navbar with only the app name and theme light button."""
     dark_mode = st.session_state["dark_mode"]
     bulb_icon = ":material/light_mode:" if dark_mode else ":material/lightbulb:"
-    bulb_help = "Switch to Light Mode" if dark_mode else "Switch to Dark Mode"
 
     with st.container(key="top_navbar"):
         left_col, right_col = st.columns([10, 1], vertical_alignment="center")
@@ -1187,7 +1214,6 @@ def render_top_navbar():
                     "",
                     icon=bulb_icon,
                     key="theme_bulb_btn",
-                    help=bulb_help,
                     on_click=toggle_dark_mode,
                 )
 
