@@ -123,6 +123,19 @@ def build_styles(dark_mode=False):
             "card_hover_shadow": "0 10px 24px rgba(37, 99, 235, 0.24)",
             "alert_success_bg": "rgba(16, 185, 129, 0.15)",
             "alert_success_text": "#a7f3d0",
+            "alert_info_bg": "rgba(59, 130, 246, 0.16)",
+            "alert_info_border": "rgba(96, 165, 250, 0.38)",
+            "alert_info_text": "#dbeafe",
+            "alert_warn_bg": "rgba(245, 158, 11, 0.16)",
+            "alert_warn_border": "rgba(251, 191, 36, 0.40)",
+            "alert_warn_text": "#fde68a",
+            "alert_err_bg": "rgba(239, 68, 68, 0.16)",
+            "alert_err_border": "rgba(248, 113, 113, 0.40)",
+            "alert_err_text": "#fecaca",
+            "expander_hover_bg": "#1b2945",
+            "code_bg": "#1e2e4d",
+            "code_border": "#334b78",
+            "code_text": "#93c5fd",
         }
     else:
         palette = {
@@ -193,6 +206,19 @@ def build_styles(dark_mode=False):
             "card_hover_shadow": "0 10px 22px rgba(37, 99, 235, 0.12)",
             "alert_success_bg": "#ecfdf5",
             "alert_success_text": "#065f46",
+            "alert_info_bg": "#eff6ff",
+            "alert_info_border": "#bfdbfe",
+            "alert_info_text": "#1e3a8a",
+            "alert_warn_bg": "#fffbeb",
+            "alert_warn_border": "#fde68a",
+            "alert_warn_text": "#92400e",
+            "alert_err_bg": "#fef2f2",
+            "alert_err_border": "#fecaca",
+            "alert_err_text": "#991b1b",
+            "expander_hover_bg": "#e9eff8",
+            "code_bg": "#eef2f9",
+            "code_border": "#cbd5e1",
+            "code_text": "#1d4ed8",
         }
 
     return f"""
@@ -275,6 +301,22 @@ html, body, [data-testid="stAppViewContainer"], .stApp {{
 [data-testid="collapsedControl"] svg {{
     color: {palette["text"]} !important;
     fill: {palette["text"]} !important;
+}}
+
+[data-testid="stSidebarCollapseButton"],
+[data-testid="stSidebarCollapseButton"] button {{
+    opacity: 1 !important;
+    visibility: visible !important;
+}}
+
+[data-testid="stExpandSidebarButton"] span,
+[data-testid="stSidebarCollapsedControl"] span,
+[data-testid="collapsedControl"] span,
+[data-testid="stExpandSidebarButton"] [data-testid="stIconMaterial"],
+[data-testid="stSidebarCollapsedControl"] [data-testid="stIconMaterial"],
+[data-testid="stSidebarCollapseButton"] span,
+[data-testid="stSidebarCollapseButton"] [data-testid="stIconMaterial"] {{
+    color: {palette["text"]} !important;
 }}
 
 .block-container,
@@ -780,11 +822,13 @@ div.stButton > button[kind="secondary"]:hover p {{
 [data-testid="stTextInput"] input {{
     background-color: {palette["input_bg"]} !important;
     color: {palette["text"]} !important;
+    caret-color: {palette["text"]} !important;
     border-radius: 9px;
     transition: background-color 1s ease, color 1s ease;
 }}
 
-[data-testid="stTextInput"] input::placeholder {{
+[data-testid="stTextInput"] input::placeholder,
+[data-testid="InputInstructions"] {{
     color: {palette["text_muted"]} !important;
 }}
 
@@ -829,8 +873,8 @@ div.stButton > button[kind="secondary"]:hover p {{
 }}
 
 [data-testid="stTable"] {{
-    background-color: {palette["surface"]};
-    border: 1px solid {palette["border"]};
+    background-color: {palette["surface"]} !important;
+    border: 1px solid {palette["border"]} !important;
     border-radius: 11px;
     overflow-x: auto;
     box-shadow: {palette["card_shadow"]};
@@ -840,7 +884,8 @@ div.stButton > button[kind="secondary"]:hover p {{
 }}
 
 [data-testid="stTable"] table {{
-    color: {palette["text"]};
+    background-color: {palette["surface"]} !important;
+    color: {palette["text"]} !important;
     border-collapse: collapse;
     width: 100%;
 }}
@@ -853,15 +898,18 @@ div.stButton > button[kind="secondary"]:hover p {{
     transition: background-color 1s ease, color 1s ease, border-color 1s ease;
 }}
 
+[data-testid="stTable"] tbody,
+[data-testid="stTable"] tbody tr {{
+    background-color: {palette["surface"]} !important;
+    transition: background-color 0.15s ease;
+}}
+
 [data-testid="stTable"] tbody td,
 [data-testid="stTable"] tbody th {{
+    background-color: transparent !important;
     color: {palette["text"]} !important;
     border-color: {palette["border"]} !important;
     transition: color 1s ease, border-color 1s ease;
-}}
-
-[data-testid="stTable"] tbody tr {{
-    transition: background-color 0.15s ease;
 }}
 
 [data-testid="stTable"] tbody tr:hover {{
@@ -905,7 +953,8 @@ div.stButton > button[kind="secondary"]:hover p {{
     transition: border-color 1s ease, box-shadow 1s ease;
 }}
 
-[class*="st-key-fig_card_"] [data-testid="stImageCaption"] {{
+[class*="st-key-fig_card_"] [data-testid="stImageCaption"],
+[class*="st-key-fig_card_"] [data-testid="stImageCaption"] p {{
     color: #334155 !important;
 }}
 
@@ -1068,18 +1117,113 @@ div.stButton > button[kind="secondary"]:hover p {{
 }}
 
 [data-testid="stExpander"] {{
-    border-radius: 9px;
-    border-color: {palette["border"]} !important;
+    border-radius: 9px !important;
+    border: 1px solid {palette["border"]} !important;
     background-color: {palette["surface_alt"]} !important;
+    overflow: hidden;
     transition: var(--theme-ease);
 }}
 
+[data-testid="stExpander"] details {{
+    background-color: {palette["surface_alt"]} !important;
+    border: none !important;
+    border-radius: 9px !important;
+}}
+
 [data-testid="stExpander"] summary,
+[data-testid="stExpander"] summary:focus,
+[data-testid="stExpander"] summary:focus-visible {{
+    background-color: {palette["surface_alt"]} !important;
+    color: {palette["text"]} !important;
+    transition: background-color 0.25s ease, color 0.25s ease;
+}}
+
+[data-testid="stExpander"] summary:hover {{
+    background-color: {palette["expander_hover_bg"]} !important;
+    color: {palette["heading"]} !important;
+}}
+
 [data-testid="stExpander"] summary p,
+[data-testid="stExpander"] summary span,
 [data-testid="stExpander"] summary svg,
+[data-testid="stExpander"] summary [data-testid="stIconMaterial"],
+[data-testid="stExpander"] [data-testid="stExpanderDetails"],
 [data-testid="stExpander"] [data-testid="stExpanderDetails"] p {{
     color: {palette["text"]} !important;
+    fill: {palette["text"]} !important;
     transition: color 1s ease;
+}}
+
+[data-testid="stExpander"] [data-testid="stExpanderDetails"] {{
+    background-color: {palette["surface_alt"]} !important;
+    border-top: 1px solid {palette["border"]} !important;
+}}
+
+[data-testid="stAlert"] {{
+    border-radius: 10px !important;
+    transition: var(--theme-ease);
+}}
+
+[data-testid="stAlertContainer"] {{
+    border-radius: 10px !important;
+}}
+
+[data-testid="stAlert"]:has([data-testid="stAlertContentInfo"]) [data-testid="stAlertContainer"],
+[data-testid="stAlert"] [data-baseweb="notification"]:has([data-testid="stAlertContentInfo"]) {{
+    background-color: {palette["alert_info_bg"]} !important;
+    border: 1px solid {palette["alert_info_border"]} !important;
+    color: {palette["alert_info_text"]} !important;
+}}
+
+[data-testid="stAlertContentInfo"],
+[data-testid="stAlertContentInfo"] p,
+[data-testid="stAlertContentInfo"] span {{
+    color: {palette["alert_info_text"]} !important;
+}}
+
+[data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]) [data-testid="stAlertContainer"],
+[data-testid="stAlert"] [data-baseweb="notification"]:has([data-testid="stAlertContentWarning"]) {{
+    background-color: {palette["alert_warn_bg"]} !important;
+    border: 1px solid {palette["alert_warn_border"]} !important;
+    color: {palette["alert_warn_text"]} !important;
+}}
+
+[data-testid="stAlertContentWarning"],
+[data-testid="stAlertContentWarning"] p,
+[data-testid="stAlertContentWarning"] span {{
+    color: {palette["alert_warn_text"]} !important;
+}}
+
+[data-testid="stAlert"]:has([data-testid="stAlertContentError"]) [data-testid="stAlertContainer"],
+[data-testid="stAlert"] [data-baseweb="notification"]:has([data-testid="stAlertContentError"]) {{
+    background-color: {palette["alert_err_bg"]} !important;
+    border: 1px solid {palette["alert_err_border"]} !important;
+    color: {palette["alert_err_text"]} !important;
+}}
+
+[data-testid="stAlertContentError"],
+[data-testid="stAlertContentError"] p,
+[data-testid="stAlertContentError"] span {{
+    color: {palette["alert_err_text"]} !important;
+}}
+
+[class*="st-key-page_body"] code {{
+    background-color: {palette["code_bg"]} !important;
+    border: 1px solid {palette["code_border"]} !important;
+    color: {palette["code_text"]} !important;
+    border-radius: 5px !important;
+    padding: 0.1rem 0.35rem !important;
+}}
+
+[data-testid="stTooltipContent"] {{
+    background-color: {palette["surface"]} !important;
+    color: {palette["text"]} !important;
+    border: 1px solid {palette["border"]} !important;
+}}
+
+[data-testid="stRadio"] label:has(input:not(:checked)) > div:first-child {{
+    background-color: {palette["input_bg"]} !important;
+    border: 1.5px solid {palette["input_border"]} !important;
 }}
 
 .sb-pool-note {{
